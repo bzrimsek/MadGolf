@@ -187,7 +187,7 @@ const {
   tripCountback,
   toArr, encodePhone, decodePhone, formatPhone, uid, stripPII,
   saveLeagueMsg, tripSetStrokeAllowance,
-  bestShell, leaguePartnersSub, tripFmtBadge, tripGetPairHistory,
+  bestShell, leaguePartnersSub, tripFmtBadge, tripPlanGroups, tripAbLabels,
   stripValidScore,
   normalizeState,
 } = sandbox;
@@ -5954,7 +5954,7 @@ smoke('leagueCurrentSession returns session', () => {
 // §97: bestShell — pair history aware group placement
 // §98: leaguePartnersSub — hub card subtitle
 // §99: tripFmtBadge — format badge HTML
-// §100: tripGetPairHistory — pair history from trip rounds
+// §100: tripPlanGroups — the trip's groups, planned together
 // All expected values pre-computed independently (Rule 28)
 // ════════════════════════════════════════════════════════════════
 
@@ -6087,52 +6087,39 @@ smoke('leagueCurrentSession returns session', () => {
   expect('tripFmtBadge best2: has 2 BEST BALLS', best2.includes('2 BEST BALLS'), true);
 }
 
-// ── 100. tripGetPairHistory ───────────────────────────────────
+// ── 100. The trip's groups, planned together ─────────────────
+// Nobody plays with the same person twice when it can be done; a foursome
+// holds two A's and two B's; rounds already set are planned around; the
+// championship plays no part. Repeats are counted here independently.
 {
-  // tripGetPairHistory calls tripActive() which reads S.events for active trip
-  // Set up: active trip with 2 completed rounds
-  // Round 1 (non-champ): group [p1,p2,p3] — pairs: p1|p2, p1|p3, p2|p3
-  // Round 2 (non-champ): group [p1,p2] — pairs: p1|p2 (again)
-  // Championship round: group [p1,p4] — should be SKIPPED
-  // Expected: p1|p2=2, p1|p3=1, p2|p3=1, p1|p4=0 (champ skipped)
-  const tripId = 'hist_trip';
-  const histTrip = {
-    id: tripId,
-    startDate:'2026-06-26', endDate:'2026-06-28',
-    players:[{id:'p1'},{id:'p2'},{id:'p3'},{id:'p4'}],
-    settings:{},
-    days:{
-      '2026-06-26':{rounds:[{
-        courseId:'co18', format:'stroke', nineMode:'all', completed:true,
-        championship:false,
-        groups:[{playerIds:['p1','p2','p3'],teetime:'8:00 AM'}],
-        scores:{p1:{1:4},p2:{1:4},p3:{1:4}}, borrows:[]
-      }]},
-      '2026-06-27':{rounds:[{
-        courseId:'co18', format:'stroke', nineMode:'all', completed:true,
-        championship:false,
-        groups:[{playerIds:['p1','p2'],teetime:'8:00 AM'}],
-        scores:{p1:{1:4},p2:{1:4}}, borrows:[]
-      }]},
-      '2026-06-28':{rounds:[{
-        courseId:'co18', format:'stroke', nineMode:'all', completed:true,
-        championship:true,  // should be skipped
-        groups:[{playerIds:['p1','p4'],teetime:'8:00 AM'}],
-        scores:{p1:{1:4},p4:{1:4}}, borrows:[]
-      }]},
-    }
-  };
+  let seed = 4242; const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pairsOf = rounds => { const m = new Map(); rounds.forEach(gs => gs.forEach(g => { for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { const k = [g[i], g[j]].sort().join('|'); m.set(k, (m.get(k) || 0) + 1); } })); return m; };
+  const repeatsOf = rounds => { let r = 0; pairsOf(rounds).forEach(v => { if (v > 1) r += v - 1; }); return r; };
+  const P20 = Array.from({ length: 20 }, (_, i) => ({ id: 'p' + i, label: i < 10 ? 'A' : 'B' }));
+  const res = tripPlanGroups([1, 2, 3, 4].map(() => ({ caps: [4, 4, 4, 4, 4] })), P20, { rng });
+  expect('plan: 20 players x 4 rounds, nobody twice', repeatsOf(res.plans), 0);
+  expect('plan: says what it found', res.repeats, 0);
+  expect('plan: every player in every round once', res.plans.every(gs => gs.flat().sort().join() === P20.map(p => p.id).sort().join()), true);
+  expect('plan: two A and two B in every foursome', res.plans.every(gs => gs.every(g => g.filter(id => +id.slice(1) < 10).length === 2)), true);
+  // Around a round already played: 16 players, day 1 set, day 2 planned.
+  const P16 = Array.from({ length: 16 }, (_, i) => ({ id: 'q' + i, label: '' }));
+  const d1 = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15]].map(g => g.map(i => 'q' + i));
+  const r2 = tripPlanGroups([{ fixed: d1 }, { caps: [4, 4, 4, 4] }], P16, { rng });
+  expect('plan: one round returned for one asked', r2.plans.length, 1);
+  expect('plan: day 2 repeats nobody from day 1', repeatsOf([d1, r2.plans[0]]), 0);
+  // Too many rounds for the group size: the fewest repeats, counted honestly.
+  const P8 = Array.from({ length: 8 }, (_, i) => ({ id: 'r' + i, label: '' }));
+  const r3 = tripPlanGroups([1, 2, 3].map(() => ({ caps: [4, 4] })), P8, { rng });
+  expect('plan: impossible case reports its true repeats', r3.repeats, repeatsOf(r3.plans));
+  expect('plan: impossible case is not zero', r3.repeats > 0, true);
 
-  // Set active trip in vm — tripActive() reads S.events for type:'trip' + active flag
-  vmSetS('events', [{ type:'trip', id:tripId, ...histTrip }]);
-  vmSetS('activeTripId', tripId);
-
-  const hist = tripGetPairHistory();
-  expect('tripGetPairHistory: p1|p2=2', hist.get('p1|p2'), 2);
-  expect('tripGetPairHistory: p1|p3=1', hist.get('p1|p3'), 1);
-  expect('tripGetPairHistory: p2|p3=1', hist.get('p2|p3'), 1);
-  expect('tripGetPairHistory: p1|p4 skipped', hist.get('p1|p4'), undefined);
-  expect('tripGetPairHistory: returns Map', hist instanceof Map, true);
+  // tripAbLabels: the lower half by (locked) index is A.
+  const trip = { id: 'ab_trip', startDate: '2026-06-26', endDate: '2026-06-27', settings: { groupMethod: 'abcd' },
+    players: [{ id: 'x1' }, { id: 'x2' }, { id: 'x3' }, { id: 'x4' }], lockedHcps: { x1: 20, x2: 2, x3: 9, x4: 30 }, days: {} };
+  vmSetS('players', [{ id: 'x1', name: 'One', hcp: 1 }, { id: 'x2', name: 'Two', hcp: 25 }, { id: 'x3', name: 'Three', hcp: 3 }, { id: 'x4', name: 'Four', hcp: 4 }]);
+  const lab = tripAbLabels(trip);
+  expect('A/B: locked index decides (x2 2, x3 9 are A)', [lab.x1, lab.x2, lab.x3, lab.x4].join(''), 'BAAB');
+  expect('A/B: random trips have no labels', Object.values(tripAbLabels({ ...trip, settings: { groupMethod: 'random' } })).join(''), '');
 }
 
 

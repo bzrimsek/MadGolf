@@ -1,4 +1,4 @@
-App Development Rules — Last updated: 2026-10-03
+App Development Rules — Last updated: 2026-10-12
 
 ONE RULE BOOK FOR EVERY APP (BZ, 2026-10-03). This file lives in
 `Apps I've Built\` and is the only copy anybody edits. Bottlefolio, MadGolf
@@ -187,3 +187,30 @@ regions, cask types, categories in law:
    not share a vocabulary. An app whose shelf holds both carries the union and
    records which wheel each group came from (`_lab/cwm.js`). Do not flatten two
    canons into one to make the code tidier — that is inventing again.
+
+## 37. A SCHEDULED ROUTINE RUNS ONE NAMED COMMAND
+
+BZ, 2026-10-11: "it can't seem to run w/o approvals of various steps."
+
+Bottlefolio's daily log routine described three steps in prose and left the
+last one — read the log lines out of Firebase — to be written fresh each
+morning. A command nobody has run before cannot match an approval BZ has
+already saved, so every run stopped and waited for him: 3h18m, 8h19m, and once
+four days. Improvising is unapprovable by construction.
+
+So a scheduled routine names ONE script that lives in the app's folder and
+ships with it (`logcheck.js` is Bottlefolio's), and its prompt says to run
+that and report. If the routine needs a new step, the step goes into the
+script, not into the prompt.
+
+## 38. READING AN ALARM MUST NOT SWITCH IT OFF
+
+Bottlefolio's `logwatch.js` marked every fault shape it found as seen, and
+both BZ's morning routine and the nightly cloud job ran it against the same
+state. Whichever ran first used up the "new", and the other reported "0 new"
+whatever had happened. The cloud job's FAILURE is what emails BZ, so a morning
+read could silently stop the email.
+
+So only the job that owns the alarm — the one whose failure reaches BZ —
+marks anything as seen. Every other reader peeks: it reports what is new,
+marks nothing, and exits clean (`logwatch.js --peek`).

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.35  Build 2026-10-05 10:14 PM ET
+     Version : v0.91.36  Build 2026-12-03 09:13 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,7 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.36  2026-12-03  Trip pairings are planned together, so nobody plays with the same person twice (BZ: a 20-player, five-day trip, day 5 the championship).
 // v0.91.35  2026-10-05  Closing a round, and the trip standings during one (BZ: yes to all three).
 // v0.91.34  2026-10-05  The leaderboard says its delay and counts down (BZ: a note about the delay and, if reasonable, a timer).
 // v0.91.33  2026-10-05  Two phones scoring one foursome now see each other's scores.
@@ -19,7 +20,6 @@ CHANGELOG
 // v0.91.29  2026-10-05  One link for the whole round, like Golf Genius.
 // v0.91.28  2026-10-05  Test live scoring now builds one Test Trip with several rounds, as a real trip has.
 // v0.91.27  2026-10-05  Leaderboards in columns, like a pro board with one more: Pos, Player, Gross, Net, +/-, Thru (BZ: Gross, Net, +/- as columns, not random text).
-// v0.91.26  2026-10-05  Boards show net only and mark ties.
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -1224,8 +1224,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.35';
-const BUILD_TIME = '2026-10-05 10:14 PM ET';  // written by bump.py
+const APP_VERSION = '0.91.36';
+const BUILD_TIME = '2026-12-03 09:13 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -11514,10 +11514,18 @@ function tripRenderPairingsScreen(){
     <span style="font-weight:600;">${t2.lockedHcps?'🔒 Handicaps locked at trip start':'🔓 Using live daily HI'}</span>
     <button class="btn btn-sm btn-outline" style="font-size:11px;" onclick="tripToggleLockHI()">${t2.lockedHcps?'Unlock':'Lock Now'}</button>
   </div>`:'';
+  // Partners and the whole-trip plan: A/B pairs one of the lower half of the
+  // trip with one of the upper half; Plan all days groups every regular round
+  // so nobody plays with the same person twice.
+  const gm=(t2&&t2.settings&&t2.settings.groupMethod)||'abcd';
+  const planBar=any?`<div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:6px;text-align:center;">PARTNERS</div>
+    <div class="btn-line"><button class="btn btn-sm ${gm!=='random'?'btn-gold':'btn-outline'}" onclick="tripSetGroupMethod('abcd')">A / B</button><button class="btn btn-sm ${gm==='random'?'btn-gold':'btn-outline'}" onclick="tripSetGroupMethod('random')">Random</button></div>
+    <div class="btn-line"><button class="btn btn-sm btn-outline" onclick="tripPlanAllDays()">&#128197; Plan all days</button></div>
+    <div style="font-size:11px;color:var(--muted);text-align:center;margin:-4px 0 12px;">${gm==='random'?'Any foursome, partners drawn at random.':'Lower half of the trip by index are A, the rest B: two of each per foursome, one of each per team.'} Every round but the championship, nobody playing with the same person twice.</div>`:'';
   fsRender(`
     ${workflowNav('trip','pairings')}
     ${lockBanner}
-    <div class="fs-scr-body" style="padding:12px 12px 80px;">${html}</div>
+    <div class="fs-scr-body" style="padding:12px 12px 80px;">${planBar}${html}</div>
   `);
   fsShowGameTab('✈️ Trip');
 }
@@ -11676,10 +11684,149 @@ function tripUnassignPlayer(pid,fromGi){
 }
 
 // ── Group generation ──────────────────────────────────────────
-function tripGetPairHistory(){
-  const t=tripActive();if(!t)return new Map();
-  const rounds=[];tripDays(t).forEach(d=>{const dr=t.days&&t.days[d];if(!dr)return;(dr.rounds||[]).forEach(r=>{if(!r.championship)rounds.push(r);});});
-  return buildPairHistoryMap(rounds);
+/** THE TRIP'S GROUPS, PLANNED TOGETHER: nobody plays with the same person
+ *  twice, if it can be done. Placing players one at a time repeated a pairing
+ *  in every one of 500 simulated 20-player, four-day trips; this searches all
+ *  the planned rounds at once (simulated annealing, swaps within one round).
+ *    rounds  [{ caps:[4,4,...] } to plan, or { fixed:[[ids]...] } already set]
+ *    players [{ id, label:'A'|'B'|'', mgr }]  - a swap keeps labels, so a
+ *            foursome dealt two A's and two B's keeps them
+ *    opts    { rng, managerBias, budget }  - managerBias wants managers in the
+ *            first two groups
+ *  Returns { plans: [[ids per group] per planned round], repeats }. */
+function tripPlanGroups(rounds, players, opts) {
+  // Several fresh starts, keeping the best: one search can settle one repeat
+  // short of a schedule that exists.
+  opts = opts || {}; const tries = opts.tries || 6, each = Math.ceil((opts.budget || 2400000) / tries);
+  let best = null;
+  for (let k = 0; k < tries && !(best && best.repeats === 0 && best.cost === 0); k++) {
+    const r = tripPlanOnce(rounds, players, Object.assign({}, opts, { budget: each }));
+    if (!best || r.cost < best.cost) best = r;
+  }
+  // Still short: plan one round more than asked and drop it. 20 players over
+  // four days is near the limit and a search can stall there, while five days
+  // solve readily - and any rounds of a repeat-free plan are repeat-free.
+  const todo = (rounds || []).filter(r => !r.fixed);
+  if (best.cost > 0 && todo.length) {
+    const more = tripPlanOnce([...rounds, { caps: todo[todo.length - 1].caps }], players, Object.assign({}, opts, { budget: each }));
+    const plans = more.plans.slice(0, todo.length);
+    const fixed = (rounds || []).filter(r => r.fixed);
+    const again = tripPlanOnce([...fixed, ...plans.map(g => ({ fixed: g }))], players, Object.assign({}, opts, { budget: 1 }));
+    if (again.cost < best.cost) best = { plans, repeats: again.repeats, cost: again.cost };
+  }
+  return { plans: best.plans, repeats: best.repeats };
+}
+function tripPlanOnce(rounds, players, opts) {
+  opts = opts || {};
+  const rng = opts.rng || Math.random, budget = opts.budget || 400000;
+  const idx = {}; players.forEach((p, i) => { idx[p.id] = i; });
+  const n = players.length, M = Array.from({ length: n }, () => new Int16Array(n));
+  const add = (g, s) => { for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { M[g[i]][g[j]] += s; M[g[j]][g[i]] += s; } };
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const mgrCost = (g, gi) => opts.managerBias && gi > 1 ? g.filter(i => players[i].mgr).length : 0;
+  (rounds || []).forEach(r => { if (r.fixed) r.fixed.forEach(g => add(g.map(id => idx[id]).filter(i => i != null), 1)); });
+  // Deal each planned round: labels alternate into the groups, so a foursome
+  // holds two of each when the numbers allow.
+  const plan = (rounds || []).filter(r => !r.fixed).map(r => {
+    const groups = r.caps.map(() => []);
+    const byLabel = {}; shuffle(players.map((p, i) => i)).forEach(i => { (byLabel[players[i].label || ''] = byLabel[players[i].label || ''] || []).push(i); });
+    // Group by group, taking from each label in turn, so the labels mix inside
+    // a group whatever the number of groups.
+    const lists = Object.values(byLabel); let li = 0;
+    r.caps.forEach((cap, gi) => { while (groups[gi].length < cap && lists.some(l => l.length)) {
+      const l = lists[li++ % lists.length]; if (l.length) groups[gi].push(l.pop()); } });
+    groups.forEach(g => add(g, 1));
+    return groups;
+  });
+  const pen = v => v > 1 ? v - 1 : 0;
+  const total = () => { let c = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) c += pen(M[i][j]); plan.forEach(gs => gs.forEach((g, gi) => { c += mgrCost(g, gi); })); return c; };
+  // What moving player x out of group g (or into it) costs, mates only.
+  const with_ = (x, g, skip) => { let c = 0; g.forEach(y => { if (y !== x && y !== skip) c += M[x][y] >= 1 ? 1 : 0; }); return c; };
+  let cost = total(), best = cost, bestPlan = plan.map(gs => gs.map(g => g.slice())), T = 1;
+  for (let it = 0; it < budget && best > 0 && plan.length; it++) {
+    if (it % 40000 === 0) T = 1;
+    const gs = plan[Math.floor(rng() * plan.length)];
+    const a = Math.floor(rng() * gs.length), b = Math.floor(rng() * gs.length); if (a === b) continue;
+    const i = Math.floor(rng() * gs[a].length), j = Math.floor(rng() * gs[b].length);
+    const x = gs[a][i], y = gs[b][j];
+    if ((players[x].label || '') !== (players[y].label || '')) continue;
+    // Pairs x and y leave and join; a pair counted twice or more is a repeat.
+    const before = mgrCost(gs[a], a) + mgrCost(gs[b], b);
+    let d = 0;
+    gs[a].forEach(z => { if (z !== x) d -= M[x][z] > 1 ? 1 : 0; }); gs[b].forEach(z => { if (z !== y) d -= M[y][z] > 1 ? 1 : 0; });
+    gs[b].forEach(z => { if (z !== y) d += M[x][z] >= 1 ? 1 : 0; }); gs[a].forEach(z => { if (z !== x) d += M[y][z] >= 1 ? 1 : 0; });
+    add(gs[a], -1); add(gs[b], -1); gs[a][i] = y; gs[b][j] = x; add(gs[a], 1); add(gs[b], 1);
+    d += mgrCost(gs[a], a) + mgrCost(gs[b], b) - before;
+    if (d <= 0 || rng() < Math.exp(-d / T)) {
+      cost += d;
+      if (cost < best) { best = cost; bestPlan = plan.map(q => q.map(g => g.slice())); }
+    } else { add(gs[a], -1); add(gs[b], -1); gs[a][i] = x; gs[b][j] = y; add(gs[a], 1); add(gs[b], 1); }
+    T = Math.max(0.05, T * 0.9999);
+  }
+  // The repeats in what is returned, counted afresh rather than trusted.
+  for (let i = 0; i < n; i++) M[i].fill(0);
+  (rounds || []).forEach(r => { if (r.fixed) r.fixed.forEach(g => add(g.map(id => idx[id]).filter(i => i != null), 1)); });
+  bestPlan.forEach(gs => gs.forEach(g => add(g, 1)));
+  let repeats = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) repeats += pen(M[i][j]);
+  let mgr = 0; bestPlan.forEach(gs => gs.forEach((g, gi) => { mgr += mgrCost(g, gi); }));
+  return { plans: bestPlan.map(gs => gs.map(g => g.map(i => players[i].id))), repeats, cost: repeats + mgr };
+}
+/** Trip-wide A/B: the lower half of the trip by index (locked, when locked)
+ *  is A, the rest B; a foursome is two of each and a team one of each.
+ *  'random' trips have no labels. */
+function tripAbLabels(t) {
+  const players = tripPlayers(t), out = {};
+  if (((t.settings && t.settings.groupMethod) || 'abcd') === 'random') { players.forEach(p => { out[p.id] = ''; }); return out; }
+  const hi = p => (t.lockedHcps && t.lockedHcps[p.id] != null) ? t.lockedHcps[p.id] : (p.hcp || 0);
+  const sorted = [...players].sort((a, b) => hi(a) - hi(b)), half = Math.floor(sorted.length / 2);
+  sorted.forEach((p, i) => { out[p.id] = i < half ? 'A' : 'B'; });
+  return out;
+}
+/** Plan the given rounds of a trip around every other non-championship round
+ *  that already has groups, played or planned. The championship is seated by
+ *  standing and plays no part. Writes the groups and returns the repeats left. */
+function tripPlanRounds(t, targets) {
+  const players = tripPlayers(t), labels = tripAbLabels(t), ds = t.settings || {};
+  const random = (ds.groupMethod || 'abcd') === 'random';
+  const want = new Set(targets), rounds = [], shells = [];
+  tripDays(t).forEach(d => ((t.days && t.days[d] && t.days[d].rounds) || []).forEach(r => {
+    if (r.championship) return;
+    if (want.has(r)) {
+      const tts = r.teeTimes || [];
+      const sh = buildGroupShells(calcGroupCount(players.length, tts.length), tts, players.length);
+      shells.push({ r, sh }); rounds.push({ caps: sh.map(s => s.cap) });
+    } else if ((r.groups || []).length) rounds.push({ fixed: r.groups.map(g => g.playerIds || []) });
+  }));
+  const res = tripPlanGroups(rounds, players.map(p => ({ id: p.id, label: labels[p.id], mgr: isTripManager(t, p.id) })),
+    { managerBias: !!ds.managerBias });
+  shells.forEach(({ r, sh }, k) => {
+    r.groups = sh.map((s, gi) => ({ playerIds: res.plans[k][gi], teetime: s.label }));
+    // Partners: A/B pairs the A's with the B's (pairing 0); random draws one.
+    r.pairPick = {}; if (random) r.groups.forEach((g, gi) => { r.pairPick[gi] = Math.floor(Math.random() * 3); });
+  });
+  return res.repeats;
+}
+/** Plan every regular round that has no scores yet, in one go. */
+function tripPlanAllDays() {
+  const t = tripActive(); if (!t) return;
+  if (!tripPlayers(t).length) return toast('No players on trip roster');
+  const scored = r => r.scores && Object.values(r.scores).some(h => h && Object.keys(h).length > 0);
+  const todo = []; tripDays(t).forEach(d => ((t.days && t.days[d] && t.days[d].rounds) || []).forEach(r => { if (!r.championship && !scored(r)) todo.push(r); }));
+  if (!todo.length) return toast('No regular rounds left to plan');
+  const go = () => {
+    toast('Planning ' + todo.length + ' round' + (todo.length === 1 ? '' : 's') + '…');
+    setTimeout(() => {
+      const rep = tripPlanRounds(t, todo); scheduleWrite(); tripRenderPairingsScreen();
+      const n = todo.length + ' round' + (todo.length === 1 ? '' : 's');
+      toast(rep ? n + ' planned · ' + rep + ' repeat' + (rep === 1 ? '' : 's') + ' unavoidable' : n + ' planned · no repeats ✓', 4000);
+    }, 30);
+  };
+  if (todo.some(r => (r.groups || []).length)) confirmDo('Plan all days', 'This replaces the groups already set for ' + todo.length + ' round' + (todo.length === 1 ? '' : 's') + ' without scores. Rounds with scores and the championship stay as they are.', go);
+  else go();
+}
+function tripSetGroupMethod(m) {
+  const t = tripActive(); if (!t) return;
+  t.settings = t.settings || {}; t.settings.groupMethod = m; scheduleWrite(); tripRenderPairingsScreen();
 }
 /** THE CHAMPIONSHIP FIELD, SET BY STANDING (BZ, 2026-10-05): leaders go off
  *  LAST. The last tee time takes the top of the board, the one before it the
@@ -11703,31 +11850,19 @@ function tripGenerateGroups(){
   const c=tripCourseById(t,r.courseId);if(!c)return toast('Course data missing');
   if(r.scores&&Object.values(r.scores).some(h=>h&&Object.keys(h).length>0))return toast('Scores entered \u2014 move players individually');
   const players=tripPlayers(t);if(!players.length)return toast('No players on trip roster');
-  const is9=r.nineMode!=='all';const tts=r.teeTimes||[];
+  const tts=r.teeTimes||[];
   const count=calcGroupCount(players.length,tts.length);const shells=buildGroupShells(count,tts,players.length);
-  const ds=t.settings||{};
-  if(r.championship){
-    tripSeatByStanding(players, shells, tripLeaderboard());
-  }else{
-    const hist=tripGetPairHistory();
-    const withHcp=players.map(p=>({...p,ch:calcCourseHcp(p.hcp||0,c.slope||113,c.rating||72,coursePar(c),is9),isMgr:isTripManager(t,p.id)}));
-    const managers=withHcp.filter(p=>p.isMgr);const others=withHcp.filter(p=>!p.isMgr);
-    if(ds.managerBias&&managers.length){managers.forEach(p=>{const front=shells.slice(0,2).filter(s=>s.playerIds.length<s.cap);const tgt=(front.length?front:shells.filter(s=>s.playerIds.length<s.cap))[0]||shells[0];tgt.playerIds.push(p.id);});}
-    const toAssign=ds.managerBias?others:[...managers,...others];
-    if((ds.groupMethod||'abcd')==='random'){[...toAssign].sort(()=>Math.random()-.5).forEach(p=>bestShell(p.id,shells,hist).playerIds.push(p.id));}
-    else{const ordered=[...toAssign].sort((a,b)=>a.ch-b.ch);const half=Math.floor(ordered.length/2);const As=[...ordered.slice(0,half)].sort(()=>Math.random()-.5);const Bs=[...ordered.slice(half)].sort(()=>Math.random()-.5);const interleaved=[];As.forEach((a,i)=>{interleaved.push(a);if(Bs[i])interleaved.push(Bs[i]);});if(Bs.length>As.length)interleaved.push(Bs[Bs.length-1]);interleaved.forEach(p=>bestShell(p.id,shells,hist).playerIds.push(p.id));}
-  }
+  if(!r.championship){const rep=tripPlanRounds(t,[r]);scheduleWrite();tripGoScreen('round-groups');toast(r.groups.length+' groups'+(rep?' · '+rep+' repeat'+(rep===1?'':'s')+' unavoidable':' · no repeats ✓'));return;}
+  tripSeatByStanding(players, shells, tripLeaderboard());
   r.groups=shells.map(s=>({playerIds:s.playerIds,teetime:s.label}));scheduleWrite();tripGoScreen('round-groups');toast(r.groups.length+' groups generated \u2713');
 }
 function tripShuffleGroups(){
   const t=tripActive();if(!t)return;const r=tripGetPairingRound();if(!r)return;
   if(r.scores&&Object.values(r.scores).some(h=>h&&Object.keys(h).length>0))return toast('Scores entered \u2014 move players individually');
   const players=tripPlayers(t);if(!players.length)return toast('No players on trip roster');
-  const is9=r.nineMode!=='all';const c=tripCourseById(t,r.courseId)||{slope:113,rating:72,par:72};
-  const tts=r.teeTimes||[];const count=r.groups.length||calcGroupCount(players.length,tts.length);
-  const shells=buildGroupShells(count,tts,players.length);const hist=tripGetPairHistory();
-  [...players].sort(()=>Math.random()-.5).forEach(p=>bestShell(p.id,shells,hist).playerIds.push(p.id));
-  r.groups=shells.map(s=>({playerIds:s.playerIds,teetime:s.label}));scheduleWrite();tripGoScreen('round-groups');toast('Groups shuffled \u2713');
+  // Another plan around the other rounds. On the championship it gives up
+  // the seating by standing, which Generate puts back.
+  tripPlanRounds(t,[r]);scheduleWrite();tripGoScreen('round-groups');toast('Groups shuffled \u2713');
 }
 
 // ── Send schedule SMS ─────────────────────────────────────────

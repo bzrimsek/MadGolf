@@ -34,11 +34,13 @@ const { reporter, wire, listen } = lib._internal;
 
 const STATE_PATH = '/bz-apps/golf/' + UID + '/state';
 
-/* ---- THE FIELD: sixteen players across the range a real trip has - a plus
+/* ---- THE FIELD: twenty players across the range a real trip has - a plus
    handicap, a scratch, the middle, and a 36. */
-const HIS = [-1.2, 0.4, 2.1, 3.4, 5.2, 7.7, 8.1, 10.0, 12.3, 14.6, 15.6, 18.9, 20.1, 24.3, 28.4, 36.0];
+const HIS = [-1.2, 0.4, 2.1, 3.4, 5.2, 7.7, 8.1, 10.0, 12.3, 14.6, 15.6, 18.9, 20.1, 24.3, 28.4, 36.0,
+  6.3, 11.4, 16.8, 22.0];
 const NAMES = ['Ace Plus', 'Sam Scratch', 'Ben Low', 'Cal Hale', 'Brian Zrimsek', 'Sam Ortiz', 'Kevin Blood',
-  'Joe Novak', 'Ryan Caito', 'Dan Fry', 'Chris Davis', 'Pat Moss', 'Tom Price', 'Lou Gray', 'Ned Bell', 'Max High'];
+  'Joe Novak', 'Ryan Caito', 'Dan Fry', 'Chris Davis', 'Pat Moss', 'Tom Price', 'Lou Gray', 'Ned Bell', 'Max High',
+  'Gus Reed', 'Hal Webb', 'Ike Stone', 'Jay Moor'];
 const PLAYERS = NAMES.map((n, i) => ({ id: 'p' + (i + 1), name: n, hcp: HIS[i], ghin: '', regular: true }));
 
 function course(id, name, slope, rating, pars, order) {
@@ -812,6 +814,116 @@ async function main() {
     const leader = (got || [])[0];
     expect(!p9 || p9 !== leader, 'Ryan Caito, nine holes short, leads the trip at net ' + (p9 && p9.net));
     return p9 ? 'Caito shown at ' + p9.net + ' (' + (got.indexOf(p9) + 1) + ' of ' + got.length + ')' : 'Caito not ranked';
+  });
+
+  /* ================= TRIP 5: BZ's real shape - twenty players, five days,
+     day 5 the championship. Every day partners (A/B) and another pair, the
+     day's 2-man game against the field, and each player on the trip board.
+     Nobody plays with the same person twice before the championship. */
+  const T5 = PLAYERS.slice(0, 20).map(p => p.id);
+  // Independent: the lower half of the twenty by index is A - by the index the
+  // app holds NOW, since Trip 1 moves Chris Davis's mid-trip. Filled in below.
+  let T5A = new Set();
+  const regular = t => Object.keys(t.days).sort().flatMap(d => t.days[d].rounds).filter(r => !r.championship);
+  const repeatPairs = rounds => { const m = new Map(); let rep = [];
+    rounds.forEach(r => (r.groups || []).forEach(g => { const ids = g.playerIds || [];
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = [ids[i], ids[j]].sort().join('+'); m.set(k, (m.get(k) || 0) + 1); } }));
+    m.forEach((v, k) => { if (v > 1) rep.push(k + ' x' + v); }); return rep; };
+  const planAll = async confirm => {
+    await hubCard(page, 'pairings');
+    await tap(page, 'button:has-text("Plan all days")');
+    if (confirm) { await page.waitForSelector('#confirmModal.open', { timeout: 3000 }); await tap(page, '#confirmModal button:has-text("Confirm")'); }
+    await page.waitForFunction(() => /rounds? planned/.test((document.querySelector('.toast, #toast') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    await pause(page, 600);
+  };
+  await step(ctx, 'Trip 5: twenty players, five days, day 5 the championship', async () => {
+    await createTrip(page, 'Bandon', '2027-05-03', '2027-05-07', T5, ['c1', 'c2']);
+    const tts = ['08:00', '08:10', '08:20', '08:30', '08:40'];
+    for (let d = 0; d < 4; d++) await addRound(page, d, { label: 'Day ' + (d + 1), course: d % 2 ? 'c2' : 'c1', format: d % 2 ? 'stableford' : 'stroke', tts,
+      twoMan: d % 2 ? { game: 'stableford', sfMode: 'better' } : { game: 'bestball' } });
+    await addRound(page, 4, { label: 'Championship', course: 'c2', format: 'stroke', tts, champ: true, twoMan: { game: 'bestball' } });
+    const t = await tripNow(page);
+    expect(t.players.length === 20, t.players.length + ' players on the roster');
+    expect(regular(t).length === 4, regular(t).length + ' regular rounds');
+    return '20 players, 4 days + championship';
+  });
+  await step(ctx, 'Trip 5: Plan all days - nobody plays with the same person twice, two A and two B in every foursome', async () => {
+    const idx = (await page.evaluate(() => S.players.map(p => [p.id, p.hcp]))).filter(x => T5.includes(x[0]));
+    T5A = new Set(idx.sort((a, b) => a[1] - b[1]).slice(0, 10).map(x => x[0]));
+    await planAll(false);
+    await shot(page, 'pairings-planned');
+    const t = await tripNow(page), rs = regular(t);
+    expect(rs.every(r => (r.groups || []).length === 5 && r.groups.every(g => g.playerIds.length === 4)), 'not five foursomes every day: ' + rs.map(r => (r.groups || []).map(g => g.playerIds.length).join('/')).join(' | '));
+    const rep = repeatPairs(rs);
+    expect(!rep.length, rep.length + ' pairs play together twice: ' + rep.slice(0, 5).join(', '));
+    const badAB = rs.flatMap((r, d) => r.groups.map((g, gi) => [d, gi, g.playerIds.filter(id => T5A.has(id)).length])).filter(x => x[2] !== 2);
+    expect(!badAB.length, badAB.length + ' foursomes without two A and two B, e.g. day ' + (badAB[0] && badAB[0][0] + 1) + ' has ' + (badAB[0] && badAB[0][2]) + ' A');
+    // The 2-man teams the day's game will use: one A and one B each.
+    const teams = await page.evaluate(() => { const t = tripActive(); return Object.keys(t.days).sort().flatMap(d => t.days[d].rounds)
+      .filter(r => !r.championship).map(r => tripTwoManTeams(tripScoringCtx(t, r), r).teams.map(x => x.pids)); });
+    const mixed = teams.flat().filter(p => T5A.has(p[0]) !== T5A.has(p[1])).length;
+    expect(mixed === 40, mixed + ' of 40 teams are one A and one B');
+    expect((await tripNow(page)).days[Object.keys(t.days).sort()[4]].rounds[0].groups === undefined
+      || !((await tripNow(page)).days[Object.keys(t.days).sort()[4]].rounds[0].groups || []).length, 'Plan all days set the championship groups');
+    return '4 days x 5 foursomes, 0 repeats, 40 A+B teams';
+  });
+  await step(ctx, 'Trip 5: Random partners also plan without a repeat; back to A/B', async () => {
+    await tap(page, 'button:has-text("Random")'); await pause(page, 200);
+    await planAll(true);
+    const rep = repeatPairs(regular(await tripNow(page)));
+    expect(!rep.length, 'random: ' + rep.length + ' pairs twice: ' + rep.slice(0, 5).join(', '));
+    await tap(page, 'button:has-text("A / B")'); await pause(page, 200);
+    await planAll(true);
+    const t = await tripNow(page);
+    expect(t.settings.groupMethod === 'abcd', 'the switch left the trip on ' + t.settings.groupMethod);
+    expect(!repeatPairs(regular(t)).length, 'A/B re-plan repeated a pair');
+    return 'random 0 repeats, A/B 0 repeats';
+  });
+  await step(ctx, 'Trip 5: day 1 played, then the rest re-planned around it - still nobody twice', async () => {
+    await scoreRound(page, 0, 0, 51); await saveRound(page);
+    const before = JSON.stringify(regular(await tripNow(page))[0].groups);
+    await planAll(true);
+    const t = await tripNow(page), rs = regular(t);
+    expect(JSON.stringify(rs[0].groups) === before, 'the played day 1 was re-grouped');
+    const rep = repeatPairs(rs);
+    expect(!rep.length, rep.length + ' repeats after re-planning around day 1: ' + rep.slice(0, 5).join(', '));
+    return 'day 1 kept, days 2-4 re-planned, 0 repeats';
+  });
+  await step(ctx, 'Trip 5: days 2-4 played; standings and each day\'s 2-man game match the cards', async () => {
+    for (let d = 1; d < 4; d++) { await scoreRound(page, d, 0, 51 + d); await saveRound(page); }
+    const t = await tripNow(page);
+    const bad = compareBoards(expectedBoard(t, PLAYERS), await boardOnScreen(page));
+    expect(!bad.length, bad.join(' | '));
+    for (let d = 0; d < 4; d++) {
+      const r = t.days[Object.keys(t.days).sort()[d]].rounds[0];
+      // Every team's score as worked here, and the app's order best first.
+      const rows = await page.evaluate(i => { const t = tripActive(), r = t.days[Object.keys(t.days).sort()[i]].rounds[0];
+        return tripTwoManResults(tripScoringCtx(t, r), r).rows.map(e => ({ pids: e.pids, score: e.score })); }, d);
+      const last = pid => PLAYERS.find(p => p.id === pid).name.split(' ').slice(-1)[0];
+      const got = rows.map(e => e.pids.map(last).join(' / ') + ' ' + e.score).sort();
+      const want = expectedTwoMan(t, r).map(w => w.name + ' ' + w.score).sort();
+      expect(got.join() === want.join(), 'day ' + (d + 1) + ' 2-man teams/scores differ: app [' + got.slice(0, 3) + '...], worked here [' + want.slice(0, 3) + '...]');
+      const sf = r.twoMan.game === 'stableford';
+      const ordered = rows.every((e, i) => !i || (sf ? e.score <= rows[i - 1].score : e.score >= rows[i - 1].score));
+      expect(ordered, 'day ' + (d + 1) + ' 2-man result is not best first');
+      expect(rows.length === 10, 'day ' + (d + 1) + ': ' + rows.length + ' teams, expected 10');
+    }
+    return '4 days on the board; 4 two-man games agree';
+  });
+  await step(ctx, 'Trip 5: the championship is seated by standing, leaders last, with partners inside each group', async () => {
+    await pairRound(page, 4, 0);
+    const t = await tripNow(page), r = t.days[Object.keys(t.days).sort()[4]].rounds[0];
+    const want = expectedBoard(t, PLAYERS).map(e => e.pid);
+    const last = r.groups[r.groups.length - 1].playerIds.slice().sort().join(), top4 = want.slice(0, 4).sort().join();
+    expect(last === top4, 'the last tee time holds [' + last + '], the top four are [' + top4 + ']');
+    const teams = await page.evaluate(() => { const t = tripActive(), r = t.days[Object.keys(t.days).sort()[4]].rounds[0];
+      return tripTwoManTeams(tripScoringCtx(t, r), r).teams.map(x => ({ gi: x.gi, pids: x.pids })); });
+    expect(teams.length === 10 && teams.every(x => x.gi != null), teams.length + ' championship teams, ' + teams.filter(x => x.gi == null).length + ' across groups');
+    await scoreRound(page, 4, 0, 60); await saveRound(page);
+    const t2 = await tripNow(page);
+    const bad = compareBoards(expectedBoard(t2, PLAYERS), await boardOnScreen(page));
+    expect(!bad.length, bad.join(' | '));
+    return 'leaders off last, 10 teams in their groups, champion ' + expectedBoard(t2, PLAYERS)[0].name;
   });
 
   /* ---- THE ONE-TAP TEST, as BZ will use it from Settings. */

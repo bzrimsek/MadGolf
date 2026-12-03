@@ -101,7 +101,16 @@ Credentials: BZ's `gh auth login` (has the `workflow` scope push.py needs).
   points decide only that day's own result. Handicaps lock at the first round
   (`t.lockedHcps`). Only a complete card counts (`tripCardComplete`). The
   championship round seats the field by standing, leaders in the LAST tee
-  time (`tripSeatByStanding`); every other round uses the optimized pairings.
+  time (`tripSeatByStanding`). Every other round is planned TOGETHER
+  (`tripPlanGroups`, BZ 2026-12-03, for a 20-player 5-day trip): nobody plays
+  with the same person twice when it can be done, played rounds planned
+  around, the championship no part of it. A/B = the trip's lower half by
+  (locked) index (`tripAbLabels`), two of each per foursome, one of each per
+  team; Random draws partners. Plan all days, Generate and Shuffle all go
+  through `tripPlanRounds`. Placing players one at a time (the old
+  `bestShell` path, still used by outings) repeated a pairing in all 500
+  simulated 20-player trips; 20 players over 4 days is near the limit and
+  the planner falls back to planning one round extra and dropping it.
   Daily 2-man games lay over a stroke/Stableford round (`r.twoMan` = best
   ball net, or Stableford better-ball/aggregate): A/B teams per foursome by
   course handicap, `r.pairPick` re-pairs, threesomes' odd players team across
