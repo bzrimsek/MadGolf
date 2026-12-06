@@ -865,7 +865,20 @@ async function main() {
     expect(mixed === 40, mixed + ' of 40 teams are one A and one B');
     expect((await tripNow(page)).days[Object.keys(t.days).sort()[4]].rounds[0].groups === undefined
       || !((await tripNow(page)).days[Object.keys(t.days).sort()[4]].rounds[0].groups || []).length, 'Plan all days set the championship groups');
-    return '4 days x 5 foursomes, 0 repeats, 40 A+B teams';
+    // THE PAIRING SHEET says who the partners are, each with A/B and index:
+    // on the round card by surname, in the schedule text by full name.
+    const r1 = rs[0], g0 = r1.groups[0].playerIds;
+    const appIdx = Object.fromEntries(await page.evaluate(() => S.players.map(p => [p.id, p.hcp])));
+    const idxOf = id => { const v = (t.lockedHcps && t.lockedHcps[id] != null) ? t.lockedHcps[id] : appIdx[id]; return v < 0 ? '+' + Math.abs(v).toFixed(1) : v.toFixed(1); };
+    const tagOf = (id, full) => { const n = PLAYERS.find(p => p.id === id).name; return (full ? n : n.split(' ').slice(-1)[0]) + ' (' + (T5A.has(id) ? 'A' : 'B') + ' ' + idxOf(id) + ')'; };
+    const card = (await page.locator('.tab.active').innerText()).replace(/\s+/g, ' ');
+    // Two teams joined by "&", each player whole: "Surname (A 6.3) & Surname (B 22.0) vs ...".
+    const sheetOK = full => txt => /\bvs\b/.test(txt) && (txt.match(/\) & /g) || []).length >= 2 && g0.every(id => txt.includes(tagOf(id, full)));
+    expect(sheetOK(false)(card), 'the Pairings card does not show day 1\'s first foursome as teams with A/B and index; wanted ' + g0.map(id => tagOf(id)).join(', '));
+    const sched = await page.evaluate(() => tripItineraryBody(tripActive()));
+    const line = sched.split('\n').find(l => g0.every(id => l.includes(PLAYERS.find(p => p.id === id).name)));
+    expect(line && sheetOK(true)(line), 'the schedule text line for that foursome reads: ' + line);
+    return '4 days x 5 foursomes, 0 repeats, 40 A+B teams; sheet: ' + line.trim().slice(0, 80);
   });
   await step(ctx, 'Trip 5: Random partners also plan without a repeat; back to A/B', async () => {
     await tap(page, 'button:has-text("Random")'); await pause(page, 200);

@@ -635,6 +635,10 @@ function withPlayerTee(p, ev, defaultCourse) {
   return { ...p, teeSlope: tee.slope, teeRating: tee.rating, teePar: tee.par, teeColor: tee.color, teeCourseId: tid };
 }
 function firstWord(name) { return (name || '').split(' ')[0]; }
+function surnameAsWritten(pid) {
+  const n = ((fsPlayerById(pid) || {}).name || '?').trim();
+  return n.includes(',') ? n.split(',')[0].trim() : n.split(/\s+/).pop();
+}
 function lastName(pid) { const n = fsPlayerById(pid)?.name; return n ? (lastNameOf(n) || n) : '?'; }
 function buildScoringIndex(container, selector, mode) {
   selector = selector || '.game-score-input';
@@ -957,8 +961,7 @@ function tripTwoManRows(res, holes) {
   const vsPar = n => n === 0 ? 'E' : (n > 0 ? '+' + n : '' + n);
   // Surnames as written: these rows also go to live.html, which has none of
   // the app's CSS that capitalises lastName()'s lowercase sort keys.
-  const surname = pid => { const n = ((fsPlayerById(pid) || {}).name || '?').trim();
-    return n.includes(',') ? n.split(',')[0].trim() : n.split(/\s+/).pop(); };
+  const surname = pid => surnameAsWritten(pid);
   const tied = p => res.rows.filter(y => y.pos === p).length > 1;
   return res.rows.map(x => ({
     pos: x.pos == null ? '' : (tied(x.pos) ? 'T' : '') + x.pos,

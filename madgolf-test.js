@@ -6790,7 +6790,7 @@ smoke('leagueCurrentSession returns session', () => {
 // ── 110. TRIP PUBLISH — itinerary + templated intro ──────────
 // Expected structure derived by reading tripItineraryBody/tripBuildPublishMsg (Rule 28):
 //   header = "{dest} — {startShort}–{endShort}" (or substituted template intro),
-//   body   = "Day N — <long date>" / "  <label>: <course> (<Format>) · First tee: <t0>" / "    <tt>: <names>".
+//   body   = "Day N — <long date>" / "  <label>: <course> (<Format>) · First tee: <t0>" / "    <tt>: <tagged names, or two teams>".
 {
   const { tripBuildPublishMsg, tripItineraryBody } = sandbox;
 
@@ -6816,7 +6816,8 @@ smoke('leagueCurrentSession returns session', () => {
   expect('body: has Day 1',        body.includes('Day 1'),          true);
   expect('body: has round label',  body.includes('R1: Harbour Town (Stableford)'), true);
   expect('body: first tee',        body.includes('First tee: 9:00 AM'), true);
-  expect('body: group line',       body.includes('9:00 AM: Brian, Al'), true);
+  // Each player tagged with A/B and index (no index here, so a dash); no 2-man game, so a plain list.
+  expect('body: group line',       body.includes('9:00 AM: Brian (A —), Al (B —)'), true);
 
   // default header when template blank
   const def = tripBuildPublishMsg('');

@@ -2,6 +2,14 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.41  ·  2026-12-06 09:14 AM ET
+
+The live board's 2-man rows call the shared surname function rather than holding a reference to it: pages.py copies to live.html only what it sees called, so the page lacked the function, could not work its board out and fell back to the organizer's last publish. Lint and the trip simulator both caught it before release. Ships with v0.91.40's pairing sheet.
+
+## v0.91.40  ·  2026-12-06 09:08 AM ET
+
+The pairing sheet says who the partners are. Each round card on the Pairings screen puts every tee time on its own line, in bold, and writes its foursome as the day's two teams: "Reed (A 6.3) & Bell (B 28.4) vs Blood (A 8.1) & Price (B 20.1)" - surname as written, A or B on an A/B trip, and the index, the locked one once handicaps lock; no player's tag splits across a line. The schedule sent from the app uses the same lines with full names, and the 2-man teams card on the groups screen tags its players the same way. A round without a 2-man game lists its four players, tagged. The surname rule that the live board's 2-man rows kept inline is one function now (surnameAsWritten), so the two cannot spell a name differently. The trip simulator reads the card and the schedule text for day 1's first foursome and requires both teams, joined by "&", with every player's A/B and index as the app holds them.
+
 ## v0.91.39  ·  2026-12-06 08:49 AM ET
 
 An empty phone or email box on the Players screen now says "phone" or "email". Its hint was a made-up number and address in grey, "(330) 555-1234" and "name@example.com", which on a screenshot of the wiped roster read as data. The sign-in screen shows this version: it showed a hard-coded v0.42 until a sign-in finished, because only the post-sign-in render wrote the real one. The walk checks both.

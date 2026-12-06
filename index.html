@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.39  Build 2026-12-06 08:49 AM ET
+     Version : v0.91.41  Build 2026-12-06 09:14 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,8 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.41  2026-12-06  The live board's 2-man rows call the shared surname function rather than holding a reference to it: pages.py copies to live.html only what it sees…
+// v0.91.40  2026-12-06  The pairing sheet says who the partners are.
 // v0.91.39  2026-12-06  An empty phone or email box on the Players screen now says "phone" or "email".
 // v0.91.38  2026-12-06  The save sent as the page is hidden now asks the browser to finish it after the page is gone (keepalive), so a reload, a closed tab or an app swiped…
 // v0.91.37  2026-12-06  Players' phones and emails are no longer wiped by a reload.
@@ -18,8 +20,6 @@ CHANGELOG
 // v0.91.34  2026-10-05  The leaderboard says its delay and counts down (BZ: a note about the delay and, if reasonable, a timer).
 // v0.91.33  2026-10-05  Two phones scoring one foursome now see each other's scores.
 // v0.91.32  2026-10-05  Comments name the live-board functions by their final names (liveViews, liveSrc, liveFromSrc).
-// v0.91.31  2026-10-05  Leagues and outings follow the same pattern as trips (BZ): every live board is now worked out on the live page itself, with the app's own engine, so…
-// v0.91.30  2026-10-05  The trip leaderboard keeps moving while the organizer's app is shut.
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -1226,8 +1226,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.39';
-const BUILD_TIME = '2026-12-06 08:49 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.41';
+const BUILD_TIME = '2026-12-06 09:14 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -3696,6 +3696,11 @@ function firstName(pid) {
   return n ? firstWord(n) : '?';
 }
 /** Last name for a player id (lowercase, empty-safe). Reuses lastNameOf; matches the summary. */
+/** A player's surname as written ("McGhee", not lastName()'s lowercase sort key). */
+function surnameAsWritten(pid) {
+  const n = ((fsPlayerById(pid) || {}).name || '?').trim();
+  return n.includes(',') ? n.split(',')[0].trim() : n.split(/\s+/).pop();
+}
 function lastName(pid) { const n = fsPlayerById(pid)?.name; return n ? (lastNameOf(n) || n) : '?'; }
 
 // ── Foursome session state (no persistence) ───────────────────
@@ -11632,11 +11637,13 @@ function tripSetSkinsCfg(key, val) {
 function tripRenderPairingsScreen(){
   const t=tripActive();if(!t){tripGoScreen('list');return;}
   const days=tripDays(t);let html='',any=false;
+  const labels=tripAbLabels(t);
   days.forEach((dateStr,di)=>{
     const dr=t.days&&t.days[dateStr];if(!dr)return;
     (dr.rounds||[]).forEach((r,ri)=>{
       const c=tripCourseById(t,r.courseId);
-      const grpSum=r.groups&&r.groups.length?r.groups.map((grp,gi)=>{const tts=r.teeTimes||[];const names=(grp.playerIds||[]).map(id=>{const p=(S.players||[]).find(x=>x.id===id);return p?firstNameOf(p.name)||p.name:'?';}).join('/');return`${tts[gi]||('G'+(gi+1))}: ${names}`;}).join(' \u00B7 '):'No groups yet';
+      // The pairing sheet: a line per tee time, the teams and each player's A/B and index.
+      const grpSum=r.groups&&r.groups.length?r.groups.map((grp,gi)=>{const tts=r.teeTimes||[];return`<div style="padding:2px 0;"><b>${esc(tts[gi]||('G'+(gi+1)))}</b> ${tripGroupLine(t,r,gi,labels,true,true)}</div>`;}).join(''):'No groups yet';
       any=true;
       html+=`<div class="list-item" style="cursor:pointer;flex-direction:column;align-items:stretch;" onclick="tripOpenPairingRound(${di},${ri})">
         <div style="display:flex;align-items:center;justify-content:space-between;">
@@ -11704,7 +11711,8 @@ function tripTwoManCardHtml(t, r) {
   if (!r.twoMan || !r.twoMan.game) return '';
   const ctx = tripScoringCtx(t, r); if (!ctx || !ctx.groups.length) return '';
   const { teams, unpaired } = tripTwoManTeams(ctx, r);
-  const name = pid => esc(lastName(pid));
+  const labels = tripAbLabels(t);
+  const name = pid => esc(tripPlayerTag(t, pid, labels, true));
   const pair = x => x.pids.map(name).join(' / ');
   let h = '<div class="card" style="margin-bottom:8px;">' + listSecHdr((r.twoMan.game === 'bestball' ? '2-MAN BEST BALL' : '2-MAN STABLEFORD') + ' TEAMS');
   ctx.groups.forEach((g, gi) => {
@@ -11730,8 +11738,7 @@ function tripTwoManRows(res, holes) {
   const vsPar = n => n === 0 ? 'E' : (n > 0 ? '+' + n : '' + n);
   // Surnames as written: these rows also go to live.html, which has none of
   // the app's CSS that capitalises lastName()'s lowercase sort keys.
-  const surname = pid => { const n = ((fsPlayerById(pid) || {}).name || '?').trim();
-    return n.includes(',') ? n.split(',')[0].trim() : n.split(/\s+/).pop(); };
+  const surname = pid => surnameAsWritten(pid);
   const tied = p => res.rows.filter(y => y.pos === p).length > 1;
   return res.rows.map(x => ({
     pos: x.pos == null ? '' : (tied(x.pos) ? 'T' : '') + x.pos,
@@ -12008,8 +12015,30 @@ function tripShuffleGroups(){
 // ── Send schedule SMS ─────────────────────────────────────────
 /** tripItineraryBody(t) — day-by-day rounds/courses/tee-times/groups block (no header line).
  *  Shared by Send Schedule and Publish so both stay in sync. */
+/** A player as the pairing sheet names him: name, then A or B (on an A/B
+ *  trip) and his index - the locked one once locked. short gives the surname. */
+function tripPlayerTag(t, pid, labels, short) {
+  const p = fsPlayerById(pid) || {};
+  const hi = (t.lockedHcps && t.lockedHcps[pid] != null) ? t.lockedHcps[pid] : p.hcp;
+  const ab = labels && labels[pid] ? labels[pid] + ' ' : '';
+  return (short ? surnameAsWritten(pid) : (p.name || '?').split(',')[0].trim()) + ' (' + ab + fmtHcp(hi) + ')';
+}
+/** One foursome on the pairing sheet: its two teams, "A & B vs A & B", when
+ *  the round has a 2-man game; otherwise its players. Every name tagged. */
+function tripGroupLine(t, r, gi, labels, short, html) {
+  const grp = (r.groups || [])[gi]; if (!grp) return '';
+  // As HTML each player stays whole on a line, and "&" is written as an
+  // entity: esc() strips it, which hid who partners whom.
+  const tag = pid => html ? '<span style="white-space:nowrap;">' + esc(tripPlayerTag(t, pid, labels, short)) + '</span>' : tripPlayerTag(t, pid, labels, short);
+  const and = html ? ' &amp; ' : ' & ';
+  const ctx = r.twoMan && r.twoMan.game ? tripScoringCtx(t, r) : null;
+  const teams = ctx ? tripTwoManTeams(ctx, r).teams.filter(x => x.gi === gi) : [];
+  if (!teams.length) return (grp.playerIds || []).map(tag).join(', ');
+  const rest = (grp.playerIds || []).filter(id => !teams.some(x => x.pids.includes(id)));
+  return teams.map(x => x.pids.map(tag).join(and)).join(' vs ') + (rest.length ? ' · ' + rest.map(tag).join(', ') : '');
+}
 function tripItineraryBody(t){
-  const players=tripPlayers(t);const days=tripDays(t);
+  const days=tripDays(t);
   let msg='';
   days.forEach((d,di)=>{
     const dr=t.days&&t.days[d];
@@ -12022,13 +12051,10 @@ function tripItineraryBody(t){
       if(r.teeTimes&&r.teeTimes.length) msg+=` · First tee: ${r.teeTimes[0]}`;
       msg+='\n';
       if(r.groups&&r.groups.length){
+        const labels=tripAbLabels(t);
         r.groups.forEach((grp,gi)=>{
           const tt=r.teeTimes&&r.teeTimes[gi]?r.teeTimes[gi]:'G'+(gi+1);
-          const names=(grp.playerIds||[]).map(id=>{
-            const p=players.find(x=>x.id===id);
-            return p?p.name.split(',')[0].trim():'?';
-          });
-          msg+=`    ${tt}: ${names.join(', ')}\n`;
+          msg+=`    ${tt}: ${tripGroupLine(t,r,gi,labels)}\n`;
         });
       }
     });
