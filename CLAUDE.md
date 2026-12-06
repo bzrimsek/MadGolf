@@ -144,6 +144,14 @@ Credentials: BZ's `gh auth login` (has the `workflow` scope push.py needs).
 - The web API key in index.html/live.html/rsvp.html is not a secret; it
   identifies the project and authorises nothing.
 - Admin UID `QTKjcW0ArKPae2Y0uGicSKhwjnr1`.
+- **Player phone and email live in the account only** (`stripPII` keeps them
+  off the device), so a device copy has none. Anything that uses or sends a
+  device copy first takes them back with `piiRestore`; `fbWrite` refuses to
+  send until it has the account's (`_piiKnown`, fetching them if the load
+  failed). Edits not yet synced wait in `mg_v1_pii` until a save lands
+  (`piiNote` / `piiSynced`). Pushing the device copy as it stood blanked every
+  untouched player's contacts on BZ's account (2026-12-06); the walk's
+  "edit, then a reload before it saved" step goes red without the fix.
 - Live scoring: `live/{shareId}` is public read; the organizer publishes
   (`publishLiveUnit`, PATCH so `scores` survives); `live.html` (once a player picks their name) signs in
   anonymously and writes only `live/{shareId}/scores/{pid}/{hole}`.

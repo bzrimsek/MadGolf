@@ -686,6 +686,85 @@ async function walk(ctx, page, store, context) {
     expect(after === 9, 'there are ' + after + ' players after adding one, expected 9');
     return '8 + 1';
   });
+  /* ---- PHONE AND EMAIL SURVIVE A RELOAD (BZ's live data, 2026-12-06): an
+     edit, then a reload before the save landed, pushed the device's copy -
+     which never holds phones or emails - over the account, and blanked them
+     for every player not touched that session. In sequence, as he did it. */
+  const PLAYERS_AT = '/bz-apps/golf/' + UID + '/state/players';
+  const contacts = () => (store.read(PLAYERS_AT) || []).filter(Boolean).reduce((m, p) => { m[p.id] = { phone: p.phone || null, email: p.email || null }; return m; }, {});
+  const loadedAgain = async () => {
+    await page.waitForFunction(() => typeof _fbLoaded !== 'undefined' && _fbLoaded === true, null, { timeout: 8000 });
+    await pause(page, 300);
+  };
+  // Nothing on its way to the account: WebKit reports a save cut off by a
+  // reload as a page error, so the reloads that are not the point wait.
+  const idle = () => page.waitForFunction(() => !_writeTimer
+    && /synced|ready/.test((document.getElementById('sync-status') || {}).textContent || ''), null, { timeout: 10000 });
+  await step(ctx, 'Players: an edit, then a reload before it saved - every other player keeps phone and email', async () => {
+    // The account holds contacts for three players - written once the page has
+    // nothing left to send, or its own copy would land on top of them.
+    await idle();
+    const ps = store.read(PLAYERS_AT).filter(Boolean);
+    ps.slice(0, 3).forEach((p, i) => { p.phone = Buffer.from('330555010' + i).toString('base64'); p.email = 'walk' + i + '@example.com'; });
+    store.write(PLAYERS_AT, ps);
+    await page.reload(); await loadedAgain();
+    await page.click('#tab-players'); await pause(page);
+    const [a, b, c] = ps.slice(0, 3).map(p => p.id);
+    // Edit A's email the way a thumb does, then reload at once: the 1.5s save never ran.
+    const box = page.locator(`#row-${a} input[type=email]`);
+    await box.fill('walk-edited@example.com'); await box.dispatchEvent('change');
+    await page.reload(); await loadedAgain();
+    await page.waitForTimeout(2500);   // the reloaded app pushes its unsaved edit up
+    const got = contacts();
+    const lost = [b, c].filter(id => got[id].phone !== Buffer.from('330555010' + ps.findIndex(p => p.id === id)).toString('base64') || got[id].email !== 'walk' + ps.findIndex(p => p.id === id) + '@example.com');
+    expect(!lost.length, 'phone/email blanked on ' + lost.join(', ') + ' after an edit to ' + a + ' and a quick reload: ' + JSON.stringify(lost.map(id => got[id])));
+    expect(got[a].email === 'walk-edited@example.com', a + "'s new email was lost by the quick reload: " + got[a].email);
+    expect(got[a].phone, a + "'s untouched phone was blanked");
+    // And once more: a reload with nothing pending keeps all three.
+    await idle(); await page.reload(); await loadedAgain(); await page.waitForTimeout(2000);
+    const again = contacts();
+    expect([a, b, c].every(id => again[id].phone && again[id].email), 'a second reload lost contacts: ' + JSON.stringify([a, b, c].map(id => again[id])));
+    return 'B and C kept phone and email; A kept its phone and its new email';
+  });
+  await step(ctx, 'Players: a phone is formatted when you leave the box, and saved as digits', async () => {
+    await page.click('#tab-players'); await pause(page);
+    const id = store.read(PLAYERS_AT).filter(Boolean)[1].id;
+    const box = page.locator(`#row-${id} input[type=tel]`);
+    await box.fill('1-330.555.4321'); await box.dispatchEvent('input'); await box.blur();
+    const shown = await box.inputValue();
+    expect(shown === '(330) 555-4321', 'the phone box shows "' + shown + '" after leaving it');
+    await page.waitForTimeout(2200);
+    const saved = Buffer.from(contacts()[id].phone || '', 'base64').toString();
+    expect(saved === '3305554321', 'the account holds "' + saved + '" for the phone');
+    return shown;
+  });
+  await step(ctx, 'Players: Import a CSV - says what it will change, changes only that, matches by name then GHIN', async () => {
+    const fs = require('fs'), os = require('os');
+    const ps = store.read(PLAYERS_AT).filter(Boolean);
+    const f = require('path').join(os.tmpdir(), 'walk-players.csv');
+    // Row 1: by name, a new phone and GHIN. Row 2: a blank phone leaves it.
+    // Row 3: a 9-digit phone is refused. Row 4: nobody by that name.
+    fs.writeFileSync(f, 'name,hcp,ghin,phone,email,section\n'
+      + ps[3].name + ',,1234567,(330) 555-7777,,Regulars\n'
+      + ps[0].name + ',,,,,\n'
+      + ps[4].name + ',,,330555777,,\n'
+      + 'Nobody Here,9.9,,,,\n');
+    await page.click('#tab-players'); await pause(page);
+    await page.setInputFiles('#rosterCsvFile', f);
+    await page.waitForSelector('#confirmModal.open', { timeout: 3000 });
+    const msg = (await page.locator('#confirmMsg').innerText()).replace(/\s+/g, ' ');
+    expect(/1 player to update/.test(msg) && /Nobody Here/.test(msg) && /9 digits/.test(msg), 'the import summary reads: ' + msg);
+    const before = contacts();
+    await tap(page, '#confirmModal button:has-text("Confirm")');
+    await page.waitForTimeout(2200);
+    const after = store.read(PLAYERS_AT).filter(Boolean), now = contacts();
+    const p3 = after.find(p => p.id === ps[3].id);
+    expect(p3.ghin === '1234567' && Buffer.from(p3.phone || '', 'base64').toString() === '3305557777', 'row 1 did not land: ' + JSON.stringify({ ghin: p3.ghin }));
+    expect(now[ps[0].id].phone === before[ps[0].id].phone && now[ps[0].id].email === before[ps[0].id].email, 'a blank cell changed ' + ps[0].name);
+    expect(now[ps[4].id].phone === before[ps[4].id].phone, 'a 9-digit phone was taken for ' + ps[4].name);
+    expect(after.length === ps.length, 'the import added or removed players: ' + ps.length + ' to ' + after.length);
+    return msg.slice(0, 90);
+  });
   await step(ctx, 'Courses: the course is listed and its editor opens', async () => {
     await page.click('#tab-courses'); await pause(page);
     const txt = (await page.locator('#tab-courses-content').innerText()).replace(/\s+/g, ' ');

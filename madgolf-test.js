@@ -188,6 +188,7 @@ const {
   toArr, encodePhone, decodePhone, formatPhone, uid, stripPII,
   saveLeagueMsg, tripSetStrokeAllowance,
   bestShell, leaguePartnersSub, tripFmtBadge, tripPlanGroups, tripAbLabels,
+  piiRestore, phoneDigits, parseCsv, rosterImportPlan,
   stripValidScore,
   normalizeState,
 } = sandbox;
@@ -6085,6 +6086,31 @@ smoke('leagueCurrentSession returns session', () => {
 
   const best2 = tripFmtBadge('best2');
   expect('tripFmtBadge best2: has 2 BEST BALLS', best2.includes('2 BEST BALLS'), true);
+}
+
+// ── Phone and email: restored from the account, never blanked ────────────────
+// The device copy holds no phones or emails (stripPII); a copy kept over the
+// account must take them back first, and waiting edits win (2026-12-06).
+{
+  const dev = { players: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C', phone: 'NEW', email: null }] };
+  const acct = { players: [{ id: 'a', phone: 'PA', email: 'a@x' }, { id: 'b', phone: 'PB', email: 'b@x' }, { id: 'c', phone: 'PC', email: 'c@x' }] };
+  piiRestore(dev, acct, { a: { phone: 'PA', email: 'new-a@x' } });
+  expect('piiRestore: untouched player takes the account\'s phone', dev.players[1].phone, 'PB');
+  expect('piiRestore: untouched player takes the account\'s email', dev.players[1].email, 'b@x');
+  expect('piiRestore: a waiting edit wins over the account', dev.players[0].email, 'new-a@x');
+  expect('piiRestore: a phone held in memory is kept', dev.players[2].phone, 'NEW');
+  expect('piiRestore: a missing email is filled', dev.players[2].email, 'c@x');
+  expect('phoneDigits: country 1 dropped', phoneDigits('+1 (330) 555-1234'), '3305551234');
+  expect('formatPhone: ten digits formatted', formatPhone('13305551234'), '(330) 555-1234');
+  expect('formatPhone: nine digits left as typed digits', formatPhone('330555123'), '330555123');
+  const rows = parseCsv('name,hcp,ghin,phone,email,section\r\n"Doe, Jo",5.1,,,jo@x,Others\nAl Bee,,999,(330) 555-0000,,\n\n');
+  expect('parseCsv: quoted comma, CRLF and LF, blank line dropped', JSON.stringify(rows.map(r => r[0])), JSON.stringify(['name', 'Doe, Jo', 'Al Bee']));
+  const players = [{ id: 'p1', name: 'Jo Doe', ghin: '111', email: 'jo@x', hcp: 5.1, regular: true }, { id: 'p2', name: 'Al  Bee', ghin: '', hcp: 8, regular: true }];
+  const plan = rosterImportPlan(players, parseCsv('name,ghin,phone,email,section\nJoe Doe,111,,,Others\nal bee,999,330-555-00,,\nNo One,,,,'));
+  const f = plan.changes.map(c => c.pid + ':' + c.field).sort().join(' ');
+  expect('import: matched by GHIN, name corrected, section moved; by name, GHIN set', f, 'p1:name p1:regular p2:ghin');
+  expect('import: a short phone is not taken', plan.skipped.length === 1 && /8 digits/.test(plan.skipped[0].why), true);
+  expect('import: an unknown name is listed', plan.unmatched.join(), 'No One');
 }
 
 // ── 100. The trip's groups, planned together ─────────────────

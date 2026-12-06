@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.36  Build 2026-12-03 09:13 AM ET
+     Version : v0.91.38  Build 2026-12-06 08:33 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,8 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.38  2026-12-06  The save sent as the page is hidden now asks the browser to finish it after the page is gone (keepalive), so a reload, a closed tab or an app swiped…
+// v0.91.37  2026-12-06  Players' phones and emails are no longer wiped by a reload.
 // v0.91.36  2026-12-03  Trip pairings are planned together, so nobody plays with the same person twice (BZ: a 20-player, five-day trip, day 5 the championship).
 // v0.91.35  2026-10-05  Closing a round, and the trip standings during one (BZ: yes to all three).
 // v0.91.34  2026-10-05  The leaderboard says its delay and counts down (BZ: a note about the delay and, if reasonable, a timer).
@@ -18,8 +20,6 @@ CHANGELOG
 // v0.91.31  2026-10-05  Leagues and outings follow the same pattern as trips (BZ): every live board is now worked out on the live page itself, with the app's own engine, so…
 // v0.91.30  2026-10-05  The trip leaderboard keeps moving while the organizer's app is shut.
 // v0.91.29  2026-10-05  One link for the whole round, like Golf Genius.
-// v0.91.28  2026-10-05  Test live scoring now builds one Test Trip with several rounds, as a real trip has.
-// v0.91.27  2026-10-05  Leaderboards in columns, like a pro board with one more: Pos, Player, Gross, Net, +/-, Thru (BZ: Gross, Net, +/- as columns, not random text).
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -572,6 +572,8 @@ input:checked+.slider:before{transform:translateX(20px);}
       <div class="sec-title">Players</div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button class="btn btn-outline btn-sm" onclick="rosterRefreshGhin()" title="Refresh GHIN indexes">⛳</button>
+        <button class="btn btn-outline btn-sm" onclick="document.getElementById('rosterCsvFile').click()" title="Update players from a CSV file">Import</button>
+        <input type="file" id="rosterCsvFile" accept=".csv,text/csv" style="display:none;" onchange="rosterImportCsv(this.files[0]);this.value=''">
         <button class="btn btn-gold btn-sm" onclick="openPlayerModal()">+ Add</button>
       </div>
     </div>
@@ -792,7 +794,7 @@ input:checked+.slider:before{transform:translateX(20px);}
       <input type="number" id="pHcp" placeholder="12.4" step="0.1" inputmode="numeric">
     </div>
     <div class="field"><label>Email</label><input type="email" id="pEmail" placeholder="name@email.com" inputmode="email"></div>
-    <div class="field"><label>Mobile</label><input type="tel" id="pPhone" placeholder="330-555-0100" inputmode="tel"></div>
+    <div class="field"><label>Mobile</label><input type="tel" id="pPhone" placeholder="(330) 555-0100" inputmode="tel" onblur="this.value=formatPhone(this.value)"></div>
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
       <input type="checkbox" id="pRegular" style="width:16px;height:16px;accent-color:var(--gold);">
       <label for="pRegular" style="font-size:13px;font-weight:500;cursor:pointer;">Regular player ★</label>
@@ -1224,8 +1226,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.36';
-const BUILD_TIME = '2026-12-03 09:13 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.38';
+const BUILD_TIME = '2026-12-06 08:33 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -1250,6 +1252,7 @@ let S = {
 
 let COURSES      = [];   // shared course library (loaded separately)
 let _fbLoaded    = false;
+let _piiKnown    = false;   // S holds the account's phones and emails (see piiRestore)
 let _dirty       = false;
 let _writeTimer  = null;
 let _editingPlayerId  = null;
@@ -1304,7 +1307,7 @@ function decodePhone(stored) {
   try { const d = atob(stored); return /^\d+$/.test(d) ? d : stored; } catch(e) { return stored; }
 }
 function formatPhone(digits) {
-  const d = (digits || '').replace(/\D/g, '');
+  const d = phoneDigits(digits);
   if (d.length === 10) return `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`;
   return d;
 }
@@ -1536,6 +1539,93 @@ function normalizeState(raw) {
 // ═══════════════════════════════════════════════════════════════
 // LOCAL STORAGE
 // ═══════════════════════════════════════════════════════════════
+/** Phone and email never go to this device's storage (stripPII), so a copy
+ *  read back from the device has none. Before such a copy is used or sent to
+ *  the account, each player takes them back from the account's copy, and then
+ *  any phone or email edit still waiting to sync goes over the top. Sending
+ *  the device copy as it stood blanked every untouched player's contacts. */
+function piiRestore(state, remote, pending) {
+  const byId = {}; ((remote && remote.players) || []).forEach(p => { if (p) byId[p.id] = p; });
+  ((state && state.players) || []).forEach(p => {
+    const r = byId[p.id];
+    if (r) { if (p.phone == null && r.phone != null) p.phone = r.phone; if (p.email == null && r.email != null) p.email = r.email; }
+    const q = pending && pending[p.id];
+    if (q) { p.phone = q.phone; p.email = q.email; }
+  });
+  return state;
+}
+/** Phone and email edits not yet in the account, kept on the device only until
+ *  they are, so a reload before the save lands does not lose them. */
+const PII_KEY = LS_KEY + '_pii';
+function piiPendingRead() {
+  try { return JSON.parse(localStorage.getItem(PII_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function piiPendingWrite(m) {
+  try { if (Object.keys(m).length) localStorage.setItem(PII_KEY, JSON.stringify(m)); else localStorage.removeItem(PII_KEY); } catch (e) {}
+}
+function piiNote(p) {
+  if (!p) return;
+  const m = piiPendingRead(); m[p.id] = { phone: p.phone ?? null, email: p.email ?? null }; piiPendingWrite(m);
+}
+/** After a save lands: drop the waiting edits the account now holds. */
+function piiSynced(data) {
+  const m = piiPendingRead(), byId = {}; ((data && data.players) || []).forEach(p => { if (p) byId[p.id] = p; });
+  Object.keys(m).forEach(id => { const p = byId[id];
+    if (!p || ((p.phone ?? null) === m[id].phone && (p.email ?? null) === m[id].email)) delete m[id]; });
+  piiPendingWrite(m);
+}
+/** A typed phone as its digits: a leading country 1 on eleven digits goes. */
+function phoneDigits(v) {
+  const d = String(v || '').replace(/\D/g, '');
+  return d.length === 11 && d[0] === '1' ? d.slice(1) : d;
+}
+/** A CSV file as rows of cells: quoted cells, doubled quotes, CRLF or LF. */
+function parseCsv(text) {
+  const rows = []; let f = '', row = [], q = false; const s = String(text || '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+/** What a players CSV would change (columns name, hcp, ghin, phone, email,
+ *  section; others ignored). A row finds its player by name, then GHIN, then
+ *  email; found another way, a different name is a correction. A blank cell
+ *  leaves the field alone. A phone that is not ten digits is not taken.
+ *  Returns { changes: [{ pid, name, field, to }], unmatched: [names], skipped: [{ name, why }] }. */
+function rosterImportPlan(players, rows) {
+  const out = { changes: [], unmatched: [], skipped: [] };
+  if (!rows || rows.length < 2) return out;
+  const h = rows[0].map(x => x.trim().toLowerCase()), col = k => h.indexOf(k);
+  const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  rows.slice(1).forEach(r => {
+    const cell = k => col(k) < 0 ? '' : String(r[col(k)] || '').trim();
+    const name = cell('name'); if (!name) return;
+    const ghin = cell('ghin'), email = cell('email').toLowerCase();
+    const p = players.find(x => norm(x.name) === norm(name))
+      || (ghin && players.find(x => x.ghin && String(x.ghin) === ghin))
+      || (email && players.find(x => x.email && x.email.toLowerCase() === email));
+    if (!p) { out.unmatched.push(name); return; }
+    const set = (field, to) => { out.changes.push({ pid: p.id, name, field, to }); };
+    if (norm(p.name) !== norm(name)) set('name', name);
+    const hcp = cell('hcp'); if (hcp !== '' && !isNaN(parseFloat(hcp)) && Math.round(parseFloat(hcp) * 10) / 10 !== p.hcp) set('hcp', Math.round(parseFloat(hcp) * 10) / 10);
+    if (ghin && String(p.ghin || '') !== ghin) set('ghin', ghin);
+    const ph = cell('phone');
+    if (ph) { const d = phoneDigits(ph);
+      if (d.length !== 10) out.skipped.push({ name, why: 'phone has ' + d.length + ' digits' });
+      else if (decodePhone(p.phone || '') !== d) set('phone', encodePhone(d)); }
+    if (email && (p.email || '') !== email) set('email', email);
+    const sec = cell('section').toLowerCase();
+    if (sec === 'regulars' && !p.regular) set('regular', true);
+    if (sec === 'others' && p.regular) set('regular', false);
+  });
+  return out;
+}
 /** Strip PII fields before writing to localStorage — phone/email stay in Firebase only */
 function stripPII(state) {
   const s = JSON.parse(JSON.stringify(state)); // deep clone
@@ -1555,6 +1645,7 @@ function loadLocal() {
     if (r) S = normalizeState(JSON.parse(r));
     else S = normalizeState(S); // ensure defaults even on first load
   } catch(e) { S = normalizeState(S); }
+  piiRestore(S, null, piiPendingRead());
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1580,8 +1671,11 @@ function setSyncStatus(msg, color) {
 /** Debounced write — save locally immediately, push to Firebase after 1.5s idle */
 function scheduleWrite() {
   S = normalizeState(S);
-  saveLocal();
+  // Marked unsaved BEFORE the device copy is written, so the copy carries the
+  // mark: written after, a reload inside the 1.5s took the account's older
+  // copy and the edit was lost.
   _dirty = true;
+  saveLocal();
   if (_writeTimer) clearTimeout(_writeTimer);
   _writeTimer = setTimeout(() => { fbWrite(S); _writeTimer = null; }, DEBOUNCE_MS);
   scheduleLiveRepublish();
@@ -1594,7 +1688,7 @@ function fbShouldTakeRemote(hasRemoteData, localDirty) {
 /** Flush any pending debounced write immediately (app backgrounding / returning). */
 function flushWrite() {
   if (_writeTimer) { clearTimeout(_writeTimer); _writeTimer = null; }
-  if (_dirty && window._currentUser && _fbLoaded) fbWrite(S);
+  if (_dirty && window._currentUser && _fbLoaded) fbWrite(S, 0, { leaving: true });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1813,7 +1907,7 @@ async function getIdToken() {
   return user.getIdToken();
 }
 
-async function fbWrite(data, attempt = 0) {
+async function fbWrite(data, attempt = 0, opts = {}) {
   if (!_fbLoaded)                throw new Error('fbWrite called before load');
   if (!window._fbBase)           return; // not signed in
   if (!window._currentUser)      return;
@@ -1821,14 +1915,28 @@ async function fbWrite(data, attempt = 0) {
   try {
     const token = await getIdToken();
     const url   = window._fbBase + '/state.json?auth=' + token;
+    // Never send a copy without the account's phones and emails: when the
+    // load failed, this state came from the device, which holds none.
+    if (!_piiKnown) {
+      const g = await fetchWithTimeout(url, {}, 10000);
+      if (!g.ok) throw new Error('HTTP ' + g.status + ' reading contacts before save');
+      piiRestore(data, normalizeState((await g.json()) || {}), piiPendingRead());
+      _piiKnown = true;
+    }
+    // The save sent as the page is hidden asks to outlive it (keepalive), or a
+    // reload or a closed app cancels it mid-flight; browsers allow that only
+    // under 64KB, so a larger state is sent the ordinary way.
+    const body  = JSON.stringify(data);
     const resp  = await fetchWithTimeout(url, {
       method:  'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify(data)
+      body,
+      keepalive: !!(opts.leaving && body.length < 60000)
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     _dirty = false;
     localStorage.removeItem(LS_KEY + '_dirty');
+    piiSynced(data);
     setSyncStatus('synced', '#86efac');
     appLog('Firebase sync OK');
     if (window._fbOffline) { window._fbOffline = false; toast('Back online — synced ✓'); }
@@ -1867,7 +1975,7 @@ async function fbLoad() {
         const activeRound    = S.activeRound;
         const activeOutingId = S.activeOutingId;
         const activeLeagueId = S.activeLeagueId;
-        S = normalized;
+        S = piiRestore(normalized, null, piiPendingRead());
         if (activeTripId && S.events.find(e=>e.id===activeTripId&&e.type==='trip')) {
           S.activeTripId = activeTripId;
           S.activeRound  = activeRound;
@@ -1881,10 +1989,16 @@ async function fbLoad() {
       } else {
         // First sign-in / empty account, OR local has unsaved edits — keep local, merge account.
         S.account = normalized.account || S.account;
+        // The device copy has no phones or emails: take them from the account
+        // before it is pushed, or the push blanks them for everyone.
+        piiRestore(S, normalized, piiPendingRead());
         pushLocalDirty = hasRemoteData && localDirty;   // unsaved local scores → push them up
       }
     }
+    _piiKnown = true;
     _fbLoaded = true;
+    // A phone or email edit still waiting is in S now; it has to reach the account.
+    if (remote && Object.keys(piiPendingRead()).length) pushLocalDirty = true;
     saveLocal();
     if (pushLocalDirty) fbWrite(S);   // flush the unsaved local edits that beat the stale remote
     renderAll();
@@ -1950,6 +2064,7 @@ function onSignedOut() {
   document.getElementById('userAvatar').style.display = 'none';
   setSyncStatus('', '');
   _fbLoaded = false;
+  _piiKnown = false;
   document.removeEventListener('visibilitychange', onVisibilityChange);
 }
 
@@ -9531,7 +9646,7 @@ function renderRoster() {
           style="${is}width:100px;font-size:11px;"
           oninput="rosterUpdatePhone('${p.id}',this.value)"
           onfocus="this.style.borderBottomColor='var(--gold)'"
-          onblur="this.style.borderBottomColor='transparent'">
+          onblur="this.style.borderBottomColor='transparent';this.value=formatPhone(this.value)">
         <span style="font-size:10px;font-weight:700;letter-spacing:.5px;color:var(--muted);flex-shrink:0;">EMAIL</span>
         <input type="email" value="${esc(p.email||'')}" placeholder="name@example.com"
           style="${is}flex:1;font-size:11px;min-width:0;"
@@ -9569,7 +9684,7 @@ function savePlayer() {
   const hcp      = parseFloat(document.getElementById('pHcp').value);
   const ghin     = esc(document.getElementById('pGhin').value);
   const email    = esc(document.getElementById('pEmail').value).toLowerCase();
-  const rawPhone = document.getElementById('pPhone').value.replace(/\D/g, '');
+  const rawPhone = phoneDigits(document.getElementById('pPhone').value);
   const regular  = document.getElementById('pRegular').checked;
   if (_editingPlayerId) {
     const p = S.players.find(pl => pl.id === _editingPlayerId);
@@ -9580,9 +9695,11 @@ function savePlayer() {
       p.email   = email || null;
       p.phone   = rawPhone ? encodePhone(rawPhone) : null;
       p.regular = regular;
+      piiNote(p);
     }
   } else {
     S.players.push({ id: uid(), name, hcp: isNaN(hcp) ? null : Math.round(hcp * 10) / 10, ghin: ghin || null, email: email || null, phone: rawPhone ? encodePhone(rawPhone) : null, regular });
+    piiNote(S.players[S.players.length - 1]);
   }
   scheduleWrite();
   closeModal('playerModal');
@@ -9626,11 +9743,30 @@ function rosterUpdateGhin(pid, val) {
 }
 function rosterUpdatePhone(pid, val) {
   const p = S.players.find(x => x.id === pid);
-  if (p) { p.phone = encodePhone(val.replace(/\D/g, '')); scheduleWrite(); }
+  if (p) { p.phone = encodePhone(phoneDigits(val)) || null; piiNote(p); scheduleWrite(); }
+}
+/** Update players from a CSV the organizer picks: says what would change and
+ *  asks first. Matches existing players only; it never adds or removes one. */
+async function rosterImportCsv(file) {
+  if (!file) return;
+  const plan = rosterImportPlan(S.players, parseCsv(await file.text()));
+  const by = {}; plan.changes.forEach(c => { by[c.field] = (by[c.field] || 0) + 1; });
+  const players = new Set(plan.changes.map(c => c.pid)).size;
+  const label = { name: 'name', hcp: 'HCP', ghin: 'GHIN', phone: 'phone', email: 'email', regular: 'regular/other' };
+  const lines = [players ? `<b>${players} player${players === 1 ? '' : 's'}</b> to update: ` + Object.keys(by).map(f => by[f] + ' ' + label[f]).join(', ') + '.' : 'Nothing to change: every player already matches the file.'];
+  if (plan.changes.some(c => c.field === 'name')) lines.push('Names corrected: ' + plan.changes.filter(c => c.field === 'name').map(c => esc(c.to)).join(', ') + '.');
+  if (plan.skipped.length) lines.push('Not taken: ' + plan.skipped.map(s => esc(s.name) + ' (' + esc(s.why) + ')').join(', ') + '.');
+  if (plan.unmatched.length) lines.push('No player found for: ' + plan.unmatched.map(esc).join(', ') + '.');
+  if (!players) { openConfirm('Import players', lines.join('<br><br>'), () => {}); return; }
+  openConfirm('Import players', lines.join('<br><br>') + '<br><br>Blank cells leave a field as it is.', () => {
+    plan.changes.forEach(c => { const p = S.players.find(x => x.id === c.pid); if (p) p[c.field] = c.to; });
+    new Set(plan.changes.map(c => c.pid)).forEach(pid => piiNote(S.players.find(x => x.id === pid)));
+    scheduleWrite(); renderRoster(); toast(players + ' player' + (players === 1 ? '' : 's') + ' updated ✓');
+  });
 }
 function rosterUpdateEmail(pid, val) {
   const p = S.players.find(x => x.id === pid);
-  if (p) { p.email = val.trim().toLowerCase() || null; scheduleWrite(); }
+  if (p) { p.email = val.trim().toLowerCase() || null; piiNote(p); scheduleWrite(); }
 }
 function rosterToggleRegular(pid) {
   const p = S.players.find(x => x.id === pid);
