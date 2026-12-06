@@ -2,6 +2,10 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.42  ·  2026-12-06 09:28 AM ET
+
+The pairing sheet no longer wraps mid-line: each tee time sits in its own column with its foursome's two teams on a line each, the second under the first as 'vs ...'. Two players on the trip with one surname are told apart by their first initial (D. Rinicella and T. Rinicella), which BZ's own Day 4 showed as two identical names. Unit tests cover the tags: initials for a shared surname, the index with a plus handicap, full names in the schedule text, no A/B on a random trip.
+
 ## v0.91.41  ·  2026-12-06 09:14 AM ET
 
 The live board's 2-man rows call the shared surname function rather than holding a reference to it: pages.py copies to live.html only what it sees called, so the page lacked the function, could not work its board out and fell back to the organizer's last publish. Lint and the trip simulator both caught it before release. Ships with v0.91.40's pairing sheet.

@@ -188,7 +188,7 @@ const {
   toArr, encodePhone, decodePhone, formatPhone, uid, stripPII,
   saveLeagueMsg, tripSetStrokeAllowance,
   bestShell, leaguePartnersSub, tripFmtBadge, tripPlanGroups, tripAbLabels,
-  piiRestore, phoneDigits, parseCsv, rosterImportPlan,
+  piiRestore, phoneDigits, parseCsv, rosterImportPlan, tripPlayerTag,
   stripValidScore,
   normalizeState,
 } = sandbox;
@@ -6111,6 +6111,18 @@ smoke('leagueCurrentSession returns session', () => {
   expect('import: matched by GHIN, name corrected, section moved; by name, GHIN set', f, 'p1:name p1:regular p2:ghin');
   expect('import: a short phone is not taken', plan.skipped.length === 1 && /8 digits/.test(plan.skipped[0].why), true);
   expect('import: an unknown name is listed', plan.unmatched.join(), 'No One');
+}
+
+// ── The pairing sheet's name tags: A/B, index, and an initial for a shared surname ──
+{
+  vmSetS('players', [{ id: 'r1', name: 'Dean Rinicella', hcp: 13.8 }, { id: 'r2', name: 'Tony Rinicella', hcp: 16.6 }, { id: 'm1', name: 'Paul McGhee', hcp: -1.2 }]);
+  const t = { players: [{ id: 'r1' }, { id: 'r2' }, { id: 'm1' }] };
+  const L = { r1: 'B', r2: 'B', m1: 'A' };
+  expect('tag: a shared surname gets the first initial', tripPlayerTag(t, 'r1', L, true), 'D. Rinicella (B 13.8)');
+  expect('tag: the other one too', tripPlayerTag(t, 'r2', L, true), 'T. Rinicella (B 16.6)');
+  expect('tag: a unique surname as written, plus index', tripPlayerTag(t, 'm1', L, true), 'McGhee (A +1.2)');
+  expect('tag: full name for the schedule text', tripPlayerTag(t, 'm1', L, false), 'Paul McGhee (A +1.2)');
+  expect('tag: no A/B on a random trip', tripPlayerTag(t, 'm1', {}, true), 'McGhee (+1.2)');
 }
 
 // ── 100. The trip's groups, planned together ─────────────────
