@@ -169,7 +169,10 @@ const ID_ALLOWED = [
   }
   /* The doors that may write, and why. fbWrite: the user's state. The live
      board, the RSVP and admin paths write their own subtrees, each checked
-     against firebase-rules.json by rulestest.js. Measured 2026-10-03. */
+     against firebase-rules.json by rulestest.js. Measured 2026-10-03.
+     tripRejoinStartOver (2026-12-06): Start over on a live round clears the
+     phones' scores at live/{id}/scores - the organizer's own live subtree,
+     after a second ask. */
   const DOORS = (read('consistency-doors.json') ? JSON.parse(read('consistency-doors.json')) : null);
   if (DOORS) {
     const extra = puts.filter(p => DOORS.indexOf(p) < 0);

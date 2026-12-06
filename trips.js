@@ -792,14 +792,15 @@ async function main() {
     const r = t.days[Object.keys(t.days).sort()[0]].rounds[0];
     const kept = Object.values(r.scores || {}).reduce((a, h) => a + Object.keys(h).length, 0);
     expect(kept === 36, kept + ' of 36 front-nine scores survived the reload');
-    const resume = await page.locator('text=/REJOIN|RESUME/i').count();
-    expect(resume, 'nothing on screen offers to resume the round after the reload');
-    return '36 kept, resume offered';
+    // The prompt offers all three: carry on, start over, or not now.
+    const opts = (await page.locator('#resumeModal.open button').allInnerTexts()).map(x => x.trim());
+    expect(['Not now', 'Start over', 'Resume'].every(o => opts.includes(o)), 'after the reload the resume prompt offers [' + opts.join(', ') + ']');
+    return '36 kept, resume offered: ' + opts.join(' / ');
   });
   await step(ctx, 'Trip 3: a card saved with holes missing does not total lower than a full one', async () => {
     // After the reload the app asks "Resume scoring R1 — Bandon?": take it, as a person would.
-    if (await page.evaluate(() => document.getElementById('confirmModal').classList.contains('open'))) {
-      await tap(page, '#confirmModal button:has-text("Confirm")'); await pause(page, 500);
+    if (await page.evaluate(() => document.getElementById('resumeModal').classList.contains('open'))) {
+      await tap(page, '#resumeModal button:has-text("Resume")'); await pause(page, 500);
     } else {
       await page.evaluate(() => tripStartScoring(0, 0)); await pause(page, 500);
     }
@@ -867,11 +868,12 @@ async function main() {
       || !((await tripNow(page)).days[Object.keys(t.days).sort()[4]].rounds[0].groups || []).length, 'Plan all days set the championship groups');
     // THE SCORECARD lists each foursome by team, the A then the B.
     const orders = await page.evaluate(() => { const t = tripActive(); return Object.keys(t.days).sort().flatMap(d => t.days[d].rounds)
-      .filter(r => !r.championship).flatMap(r => r.groups.map((g, gi) => ({ order: tripCardOrder(t, r, gi),
+      .filter(r => !r.championship).flatMap(r => r.groups.map((g, gi) => ({ order: tripCardOrder(t, r, gi), line: tripCardTeamBreak(t, r, gi),
         teams: tripTwoManTeams(tripScoringCtx(t, r), r).teams.filter(x => x.gi === gi).map(x => x.pids) }))); });
     const badOrder = orders.filter(o => o.order.map(id => T5A.has(id) ? 'A' : 'B').join('') !== 'ABAB'
       || !o.teams.some(p => p.includes(o.order[0]) && p.includes(o.order[1])));
     expect(!badOrder.length, badOrder.length + ' of ' + orders.length + ' cards not listed team by team, A then B: ' + JSON.stringify(badOrder[0]));
+    expect(orders.every(o => o.line === 2), orders.filter(o => o.line !== 2).length + ' cards have no team line after the first pair');
     // THE PAIRING SHEET says who the partners are, each with A/B and index:
     // on the round card by surname, in the schedule text by full name.
     const r1 = rs[0], g0 = r1.groups[0].playerIds;
@@ -981,6 +983,28 @@ async function main() {
     return 'Test Trip live, hole 1 = ' + saved + ' from the phone, in the app';
   });
 
+  await step(ctx, 'Start over: a live round in progress is cleared, here and on the phones, after a second ask', async () => {
+    // The Test Trip's live round has a phone score; score one more hole in the app, then reload.
+    const sid = await page.evaluate(() => { const t = S.events.find(e => e.type === 'trip' && e.destination === 'Test Trip');
+      S.activeTripId = t.id; tripStartScoring(0, 0); return Object.values(t.days)[0].rounds[0].shareId; });
+    await pause(page, 500);
+    await page.evaluate(() => { const i = document.querySelector('#trip-scoring-body input[type=text]'); i.value = '6'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.waitForTimeout(2200);
+    expect(store.read('/bz-apps/golf/live/' + sid + '/scores'), 'the live round has no phone scores to clear');
+    await page.reload();
+    await page.waitForSelector('#resumeModal.open', { timeout: 8000 });
+    await tap(page, '#resumeModal button:has-text("Start over")');
+    await page.waitForSelector('#confirmModal.open', { timeout: 3000 });
+    const warn = await page.locator('#confirmMsg').innerText();
+    expect(/cannot be undone/.test(warn) && /phones/.test(warn), 'the second ask reads: ' + warn);
+    await tap(page, '#confirmModal button:has-text("Confirm")'); await page.waitForTimeout(2500);
+    const left = await page.evaluate(() => { const t = S.events.find(e => e.type === 'trip' && e.destination === 'Test Trip');
+      return Object.keys(Object.values(t.days)[0].rounds[0].scores || {}).length; });
+    expect(left === 0, left + ' players still have scores after Start over');
+    expect(!store.read('/bz-apps/golf/live/' + sid + '/scores'), "the phones' scores were left on the live round");
+    expect(await page.locator('#trip-scoring-body input[type=text]').count(), 'Start over did not open a blank card');
+    return 'round cleared in the app and on the live link; blank card open';
+  });
   await step(ctx, 'Settings: tapping Test live scoring again adds rounds to the same trip - two a day, then the next day', async () => {
     for (let k = 0; k < 2; k++) {
       await page.click('#tab-settings'); await pause(page, 300);

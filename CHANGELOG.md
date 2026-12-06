@@ -2,6 +2,14 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.49  ·  2026-12-06 10:54 AM ET
+
+The resume prompt offers three choices: Resume, Start over, and Not now. It says how many scores the round in progress holds. Start over asks once more, naming how many scores will go, and that it cannot be undone. It then clears the round, on the phones too when the round is live (the organizer clears the live round's scores, a new declared write door), and opens a blank card. If the phones' scores cannot be cleared, the app says so and will not take them back in as new. The trip Results screen shows each day's 2-man standings in that day's round card. The scorecard draws a heavier line between the two 2-man teams on each nine, in the app and on the phone page. The trip simulator starts a live round over after a reload, and checks the app's scores, the live round's scores and the blank card; it also checks every regular-round card on the 20-player trip carries the team line. On every scoring screen (trips, leagues and both outing screens) the row of tee-time chips stays on one line and slides sideways when it does not fit, between two small arrow buttons where Prev and Next took the room and pushed the chips onto two lines.
+
+## v0.91.48  ·  2026-12-06 10:53 AM ET
+
+The resume prompt offers three choices: Resume, Start over, and Not now. It says how many scores the round in progress holds. Start over asks once more, naming how many scores will go, and that it cannot be undone. It then clears the round, on the phones too when the round is live (the organizer clears the live round's scores, a new declared write door), and opens a blank card. If the phones' scores cannot be cleared, the app says so and will not take them back in as new. The trip Results screen shows each day's 2-man standings in that day's round card. The scorecard draws a heavier line between the two 2-man teams on each nine, in the app and on the phone page. The trip simulator starts a live round over after a reload, and checks the app's scores, the live round's scores and the blank card; it also checks every regular-round card on the 20-player trip carries the team line.
+
 ## v0.91.47  ·  2026-12-06 10:36 AM ET
 
 A trip scorecard lists its foursome by team: the first team's A then its B, then the second team's, when the round has a 2-man game; otherwise the A players and then the B players. The phone page's card follows the same order. A unit test covers a round without a 2-man game, and the trip simulator checks every regular-round card on BZ's 20-player trip reads A, B, A, B with the first two partners. Ships with v0.91.46's CH 12 label.

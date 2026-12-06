@@ -555,8 +555,11 @@ function renderScorecardGroup(ctx, gi, grp, opts) {
     ? `<span style="font-family:'DM Sans',sans-serif;font-size:11px;font-weight:400;opacity:.7;margin-left:8px;">${o.extraInfo}</span>`
     : '';
 
-  const frontRows = isScram ? scramRow(key, rowA, pfxA) : gp.map(p => playerRow(p, rowA, pfxA)).join('');
-  const backRows  = rowB.length ? (isScram ? scramRow(key, rowB, pfxB) : gp.map(p => playerRow(p, rowB, pfxB)).join('')) : '';
+  // A heavier line between the 2-man teams when the card is listed by team (o.teamBreak = rows in the first team).
+  const teamLine = '<div style="border-top:2px solid var(--g800);margin:3px 0;" data-team-line></div>';
+  const rows = holes => gp.map((p, i) => (o.teamBreak && i === o.teamBreak ? teamLine : '') + playerRow(p, holes, holes === rowA ? pfxA : pfxB)).join('');
+  const frontRows = isScram ? scramRow(key, rowA, pfxA) : rows(rowA);
+  const backRows  = rowB.length ? (isScram ? scramRow(key, rowB, pfxB) : rows(rowB)) : '';
 
   let totalsHtml;
   if (isScram) {
@@ -995,6 +998,11 @@ function tripCardOrder(t, r, gi) {
   const team = id => { const k = teams.findIndex(x => x.pids.includes(id)); return k < 0 ? teams.length : k; };
   return ids.slice().sort((a, b) => team(a) - team(b) || ab(a) - ab(b) || ids.indexOf(a) - ids.indexOf(b));
 }
+function tripCardTeamBreak(t, r, gi) {
+  const ctx = r && r.twoMan && r.twoMan.game ? tripScoringCtx(t, r) : null;
+  const teams = ctx ? tripTwoManTeams(ctx, r).teams.filter(x => x.gi === gi) : [];
+  return teams.length === 2 ? teams[0].pids.length : 0;
+}
 function tripScoringCtx(t,r){
   /* Trip's adapter onto the shared engine. It used to compute course
      handicaps itself, and the copy skipped the engine's nine-hole handling
@@ -1400,6 +1408,7 @@ function liveTripViews(t, r) {
     if (r.twoMan && r.twoMan.game) views.push({ id:'twoman', label:'2-Man', cols: [r.twoMan.game === 'bestball' ? '+/−' : 'Pts', 'Thru'], rows: tripTwoManRows(tripTwoManResults(cw, r), cw.activeHoles.length) });
     // The phone's card lists each foursome as the app's does (tripCardOrder).
     ({course, groups} = liveRoster(cw.course, cw.players, (r.groups || []).map((g, gi) => ({ ...g, playerIds: tripCardOrder(t, r, gi) })), cw));
+    groups.forEach(g => { g.teamBreak = tripCardTeamBreak(t, r, g.idx); });
   }
   // The trip game is NET STROKES (BZ), shown as the app's leaderboard shows it:
   // a total, not a score against par - "+240" read as 240 over (2026-10-05).
@@ -1691,7 +1700,7 @@ function ctxNow() {
 function render() {
   const g = _data.groups[_gi], app = document.getElementById('app');
   app.innerHTML = renderScorecardGroup(ctxNow(), _gi, { playerIds: (g.players || []).map(p => p.id), label: g.label },
-    { pidAttr: 'data-pid', grpAttr: 'data-grpkey', onInput: 'scInput(this)', onTeam: 'scInput(this)',
+    { teamBreak: g.teamBreak || 0, pidAttr: 'data-pid', grpAttr: 'data-grpkey', onInput: 'scInput(this)', onTeam: 'scInput(this)',
       hcpRow: true, pfxA: 'A_', pfxB: 'B_', pfxT: 'T_' });
   _order = buildScoringIndex(app, '.game-score-input', 'live');   // hole by hole, as the app's By Hole
 }

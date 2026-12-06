@@ -6149,6 +6149,10 @@ smoke('leagueCurrentSession returns session', () => {
   const ok = renderScorecardGroup({ ...ctx, activeHoles: good }, 0, { playerIds: ['k'], label: '9:20 AM' }, {});
   expect('scorecard: no warning on a complete card', /no hole handicaps/.test(ok), false);
   expect('scorecard: course handicap reads "CH 12", with a space', /CH 12</.test(ok), true);
+  const four = { ...ctx, activeHoles: good, players: ['a', 'b', 'c', 'd'].map((id, i) => ({ id, name: 'P ' + id, courseHcp: i })) };
+  const lined = renderScorecardGroup(four, 0, { playerIds: ['a', 'b', 'c', 'd'], label: 'x' }, { teamBreak: 2 });
+  expect('scorecard: a team line on each nine when listed by team', (lined.match(/data-team-line/g) || []).length, 2);
+  expect('scorecard: no team line without teams', /data-team-line/.test(renderScorecardGroup(four, 0, { playerIds: ['a', 'b', 'c', 'd'], label: 'x' }, {})), false);
 }
 
 // ── Hole handicap backstop: fill 0s only from a matching, complete card ──────

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.47  Build 2026-12-06 10:36 AM ET
+     Version : v0.91.49  Build 2026-12-06 10:54 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,8 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.49  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
+// v0.91.48  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
 // v0.91.47  2026-12-06  A trip scorecard lists its foursome by team: the first team's A then its B, then the second team's, when the round has a 2-man game; otherwise the A…
 // v0.91.46  2026-12-06  The course handicap under each name on a scorecard reads CH 12 rather than CH12, a little larger and darker - it sat in faint 9px grey; the same…
 // v0.91.45  2026-12-06  The BlueGolf import is gone: BlueGolf refused it for every course (HTTP 405, checked 2026-12-06), so it was a button that always failed.
@@ -18,8 +20,6 @@ CHANGELOG
 // v0.91.42  2026-12-06  The pairing sheet no longer wraps mid-line: each tee time sits in its own column with its foursome's two teams on a line each, the second under the…
 // v0.91.41  2026-12-06  The live board's 2-man rows call the shared surname function rather than holding a reference to it: pages.py copies to live.html only what it sees…
 // v0.91.40  2026-12-06  The pairing sheet says who the partners are.
-// v0.91.39  2026-12-06  An empty phone or email box on the Players screen now says "phone" or "email".
-// v0.91.38  2026-12-06  The save sent as the page is hidden now asks the browser to finish it after the page is gone (keepalive), so a reload, a closed tab or an app swiped…
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -375,6 +375,13 @@ main{
    "buttons should not wrap"): each shrinks to an equal share. */
 .btn-line{display:flex;gap:8px;margin-bottom:10px;}
 .btn-line>.btn{flex:1 1 0;min-width:0;white-space:nowrap;justify-content:center;}
+/* A scoring screen's group row: one line, the tee-time chips scrolling sideways
+   between two small arrows ("Prev/Next is too big", two lines of chips). */
+.grp-nav{padding:8px 12px 0;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;flex-shrink:0;}
+.grp-pills{display:flex;gap:6px;flex-wrap:nowrap;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;}
+.grp-pills::-webkit-scrollbar{display:none;}
+.grp-pills>*{flex-shrink:0;}
+.grp-arrow{padding:2px 10px;font-size:18px;line-height:1.2;min-width:34px;}
 
 /* ── Confirm modal ─ z-index 300 above nav ───────────────────── */
 #confirmModal{z-index:300;}
@@ -1119,6 +1126,19 @@ input:checked+.slider:before{transform:translateX(20px);}
   </div>
 </div>
 
+<!-- Resume a round in progress: carry on, start it over, or leave it -->
+<div class="modal-overlay" id="resumeModal" style="z-index:300;">
+  <div class="modal">
+    <h2>Resume Scoring</h2>
+    <p id="resumeMsg" style="margin-bottom:18px;font-size:14px;line-height:1.5;"></p>
+    <div class="btn-line">
+      <button class="btn btn-outline" onclick="closeModal('resumeModal')">Not now</button>
+      <button class="btn btn-outline" onclick="tripRejoinStartOver()">Start over</button>
+      <button class="btn btn-gold" onclick="tripRejoinResume()">Resume</button>
+    </div>
+  </div>
+</div>
+
 <!-- Test data / paste JSON (admin) -->
 <div class="modal-overlay" id="pasteJsonModal" onclick="if(event.target===this)closeModal('pasteJsonModal')">
   <div class="modal">
@@ -1211,8 +1231,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.47';
-const BUILD_TIME = '2026-12-06 10:36 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.49';
+const BUILD_TIME = '2026-12-06 10:54 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -3513,8 +3533,11 @@ function renderScorecardGroup(ctx, gi, grp, opts) {
     ? `<span style="font-family:'DM Sans',sans-serif;font-size:11px;font-weight:400;opacity:.7;margin-left:8px;">${o.extraInfo}</span>`
     : '';
 
-  const frontRows = isScram ? scramRow(key, rowA, pfxA) : gp.map(p => playerRow(p, rowA, pfxA)).join('');
-  const backRows  = rowB.length ? (isScram ? scramRow(key, rowB, pfxB) : gp.map(p => playerRow(p, rowB, pfxB)).join('')) : '';
+  // A heavier line between the 2-man teams when the card is listed by team (o.teamBreak = rows in the first team).
+  const teamLine = '<div style="border-top:2px solid var(--g800);margin:3px 0;" data-team-line></div>';
+  const rows = holes => gp.map((p, i) => (o.teamBreak && i === o.teamBreak ? teamLine : '') + playerRow(p, holes, holes === rowA ? pfxA : pfxB)).join('');
+  const frontRows = isScram ? scramRow(key, rowA, pfxA) : rows(rowA);
+  const backRows  = rowB.length ? (isScram ? scramRow(key, rowB, pfxB) : rows(rowB)) : '';
 
   let totalsHtml;
   if (isScram) {
@@ -8680,10 +8703,10 @@ function outingRenderScoring(g) {
 
   // Prev/Next in pill row at top
   const prevBtn = activeIdx > 0
-    ? `<button type="button" class="btn btn-sm btn-outline" style="padding:4px 10px;" onclick="outingNavGroup(${activeIdx-1});">← Prev</button>`
+    ? `<button type="button" class="btn btn-sm btn-outline grp-arrow" aria-label="Previous group" onclick="outingNavGroup(${activeIdx-1});">&#8249;</button>`
     : '';
   const nextBtn = activeIdx < totalGroups - 1
-    ? `<button type="button" class="btn btn-sm btn-gold" style="padding:4px 10px;" onclick="outingNavGroup(${activeIdx+1});">Next →</button>`
+    ? `<button type="button" class="btn btn-sm btn-gold grp-arrow" aria-label="Next group" onclick="outingNavGroup(${activeIdx+1});">&#8250;</button>`
     : '';
   const navHtml = ''; // nav now in pill row
 
@@ -8701,8 +8724,8 @@ function outingRenderScoring(g) {
       <button type="button" class="holes-toggle ${(S.config.scoringAdvance||'post')==='post'?'active':''}" style="font-size:10px;padding:2px 7px;" onclick="S.config.scoringAdvance='post';scheduleWrite();outingRebuildAdvance();">By Player</button>
       <button type="button" class="holes-toggle ${(S.config.scoringAdvance||'post')==='live'?'active':''}" style="font-size:10px;padding:2px 7px;" onclick="S.config.scoringAdvance='live';scheduleWrite();outingRebuildAdvance();">By Hole</button>
     </div>
-    <div style="padding:8px 12px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;">
-      <div style="display:flex;gap:6px;flex-wrap:wrap;flex:1;">${groupPills}</div>
+    <div class="grp-nav">
+      <div class="grp-pills">${groupPills}</div>
       <div style="display:flex;gap:4px;flex-shrink:0;">${prevBtn}${nextBtn}</div>
     </div>
     <div class="fs-scr-body" id="out-score-body" style="padding:12px 12px 4px;">
@@ -8767,10 +8790,10 @@ function outingRenderTeamScoring(g, course) {
 
   // Prev/Next nav buttons for pill row
   const prevBtn = activeIdx > 0
-    ? `<button type="button" class="btn btn-sm btn-outline" style="padding:4px 10px;" onclick="outingNavGroup(${activeIdx-1});">← Prev</button>`
+    ? `<button type="button" class="btn btn-sm btn-outline grp-arrow" aria-label="Previous group" onclick="outingNavGroup(${activeIdx-1});">&#8249;</button>`
     : '';
   const nextBtn = activeIdx < totalGroups - 1
-    ? `<button type="button" class="btn btn-sm btn-gold" style="padding:4px 10px;" onclick="outingNavGroup(${activeIdx+1});">Next →</button>`
+    ? `<button type="button" class="btn btn-sm btn-gold grp-arrow" aria-label="Next group" onclick="outingNavGroup(${activeIdx+1});">&#8250;</button>`
     : '';
 
   // Scramble extra info: team CH
@@ -8812,8 +8835,8 @@ function outingRenderTeamScoring(g, course) {
       <button type="button" class="holes-toggle ${(S.config.scoringAdvance||'post')==='post'?'active':''}" style="font-size:10px;padding:2px 7px;" onclick="S.config.scoringAdvance='post';scheduleWrite();outingRebuildAdvance();">By Player</button>
       <button type="button" class="holes-toggle ${(S.config.scoringAdvance||'post')==='live'?'active':''}" style="font-size:10px;padding:2px 7px;" onclick="S.config.scoringAdvance='live';scheduleWrite();outingRebuildAdvance();">By Hole</button>
     </div>
-    <div style="padding:8px 12px 0;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;flex-shrink:0;">
-      <div style="display:flex;gap:6px;flex-wrap:wrap;flex:1;">${groupPills}</div>
+    <div class="grp-nav">
+      <div class="grp-pills">${groupPills}</div>
       <div style="display:flex;gap:4px;flex-shrink:0;">${prevBtn}${nextBtn}</div>
     </div>
     <div class="fs-scr-body" id="out-score-body" style="padding:12px 12px 4px;">
@@ -10829,20 +10852,46 @@ function checkRejoin() {
   const dateStr = tripDays(t)[ar.dayIdx];
   const r = t.days && t.days[dateStr] && t.days[dateStr].rounds && t.days[dateStr].rounds[ar.rndIdx];
   if (!r || r.completed) { S.activeRound = null; scheduleWrite(); return; }
-  // Valid unfinished round — offer resume once per session
+  // Valid unfinished round — offer it once per session: resume, start over, or not now.
   _tripRejoinOffered = true;
-  confirmDo(
-    'Resume Scoring',
-    `Resume scoring “${esc(r.label)}” — ${esc(t.destination)}?`,
-    () => {
-      S.activeTripId = ar.tripId;
-      window._tripModeActive = true;
-      _tripScoringCtx = { tid: ar.tripId, dayIdx: ar.dayIdx, rndIdx: ar.rndIdx };
-      _tripCurrentScreen = 'scoring';
-      tripRenderScoringScreen();
-      fsShowGameTab('✈️ Trip');
+  const n = Object.values(r.scores || {}).reduce((k, h) => k + Object.keys(h || {}).length, 0);
+  document.getElementById('resumeMsg').innerHTML = `Scoring “${esc(r.label)}” — ${esc(t.destination)} is in progress (${n} score${n === 1 ? '' : 's'} entered).`;
+  openModal('resumeModal');
+}
+/** Back into the round in progress, where it was left. */
+function tripRejoinResume() {
+  const ar = S.activeRound; closeModal('resumeModal'); if (!ar) return;
+  S.activeTripId = ar.tripId;
+  window._tripModeActive = true;
+  _tripScoringCtx = { tid: ar.tripId, dayIdx: ar.dayIdx, rndIdx: ar.rndIdx };
+  _tripCurrentScreen = 'scoring';
+  tripRenderScoringScreen();
+  fsShowGameTab('✈️ Trip');
+}
+/** Start the round in progress over: every score cleared, after a second ask,
+ *  phones' scores on the live link too, then a blank card. */
+function tripRejoinStartOver() {
+  const ar = S.activeRound; closeModal('resumeModal'); if (!ar) return;
+  const t = tripById(ar.tripId); if (!t) return;
+  const r = (((t.days || {})[tripDays(t)[ar.dayIdx]] || {}).rounds || [])[ar.rndIdx]; if (!r) return;
+  const n = Object.values(r.scores || {}).reduce((k, h) => k + Object.keys(h || {}).length, 0);
+  confirmDo('Start over?', `This clears all ${n} score${n === 1 ? '' : 's'} entered for “${r.label || 'this round'}”${r.live ? ', on the phones too' : ''}. It cannot be undone.`, async () => {
+    r.scores = {}; r.remoteSeen = {};
+    if (r.live && r.shareId && window._currentUser) {
+      try {
+        const token = await getIdToken();
+        const res = await fetchWithTimeout(`${LIVE_BASE}/${r.shareId}/scores.json?auth=${token}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+      } catch (e) {
+        // The phones keep theirs: do not take them back in as new.
+        appLog('start over: live scores not cleared: ' + e.message);
+        try { const g = await fetchWithTimeout(`${LIVE_BASE}/${r.shareId}/scores.json`, { cache: 'no-store' }); r.remoteSeen = (await g.json()) || {}; } catch (e2) {}
+        toast('Cleared here; the phones still show their scores', 4000);
+      }
     }
-  );
+    scheduleWrite();
+    tripRejoinResume();
+  });
 }
 
 // ── Navigation ────────────────────────────────────────────────
@@ -12026,6 +12075,13 @@ function tripCardOrder(t, r, gi) {
   const team = id => { const k = teams.findIndex(x => x.pids.includes(id)); return k < 0 ? teams.length : k; };
   return ids.slice().sort((a, b) => team(a) - team(b) || ab(a) - ab(b) || ids.indexOf(a) - ids.indexOf(b));
 }
+/** Where the card draws its team line: after the first team's players, when
+ *  the foursome plays the 2-man game as two teams; 0 for no line. */
+function tripCardTeamBreak(t, r, gi) {
+  const ctx = r && r.twoMan && r.twoMan.game ? tripScoringCtx(t, r) : null;
+  const teams = ctx ? tripTwoManTeams(ctx, r).teams.filter(x => x.gi === gi) : [];
+  return teams.length === 2 ? teams[0].pids.length : 0;
+}
 function tripItineraryBody(t){
   const days=tripDays(t);
   let msg='';
@@ -12435,10 +12491,10 @@ function tripRenderScoringScreen(){
     return `<button type="button" onclick="tripNavGroup(${idx});" style="padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;border:1.5px solid ${isAct?'var(--gold)':grpDone?'#27ae60':'var(--surf3)'};background:${isAct?'var(--gold)':grpDone?'#e8f8f0':'transparent'};color:${isAct?'#fff':grpDone?'#27ae60':'var(--muted)'};">${esc(grp.label||('G'+(gi+1)))}${grpDone?' ✓':''}</button>`;
   }).join('');
   const extra=active&&isScram?`Team CH ${scrambleTeamCH(active.players,ctx.course,ctx.is9,pcts)}`:'';
-  const cardsHtml=active?renderScorecardGroup(ctx,active.gi,{...active.grp,playerIds:tripCardOrder(t,r,active.gi)},{pidAttr:'data-tpid',grpAttr:'data-tgrpkey',onInput:'tripOnScoreInput(this)',onTeam:'tripOnScoreInput(this)',pfxA:'rA_',pfxB:'rB_',pfxT:'tot_',extraInfo:extra}):'';
-  const prevBtn=activeIdx>0?`<button type="button" class="btn btn-sm btn-outline" style="padding:4px 10px;" onclick="tripNavGroup(${activeIdx-1});">← Prev</button>`:'';
-  const nextBtn=activeIdx<totalGroups-1?`<button type="button" class="btn btn-sm btn-gold" style="padding:4px 10px;" onclick="tripNavGroup(${activeIdx+1});">Next →</button>`:'';
-  const pillsRow=totalGroups>1?`<div style="padding:8px 12px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;"><div style="display:flex;gap:6px;flex-wrap:wrap;flex:1;">${groupPills}</div><div style="display:flex;gap:4px;flex-shrink:0;">${prevBtn}${nextBtn}</div></div>`:'';
+  const cardsHtml=active?renderScorecardGroup(ctx,active.gi,{...active.grp,playerIds:tripCardOrder(t,r,active.gi)},{teamBreak:tripCardTeamBreak(t,r,active.gi),pidAttr:'data-tpid',grpAttr:'data-tgrpkey',onInput:'tripOnScoreInput(this)',onTeam:'tripOnScoreInput(this)',pfxA:'rA_',pfxB:'rB_',pfxT:'tot_',extraInfo:extra}):'';
+  const prevBtn=activeIdx>0?`<button type="button" class="btn btn-sm btn-outline grp-arrow" aria-label="Previous group" onclick="tripNavGroup(${activeIdx-1});">&#8249;</button>`:'';
+  const nextBtn=activeIdx<totalGroups-1?`<button type="button" class="btn btn-sm btn-gold grp-arrow" aria-label="Next group" onclick="tripNavGroup(${activeIdx+1});">&#8250;</button>`:'';
+  const pillsRow=totalGroups>1?`<div class="grp-nav"><div class="grp-pills">${groupPills}</div><div style="display:flex;gap:4px;flex-shrink:0;">${prevBtn}${nextBtn}</div></div>`:'';
   const nine=nineLabel(r.nineMode);
   fsRender(`
     <div class="fs-scr-hdr">
@@ -12652,7 +12708,7 @@ function tripRenderResultsScreen(){
           <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px;">${esc(co.name)} · ${tripFmtShort(dateStr)}</div>
         </div>
         <div style="padding:10px 12px;">
-          ${renderRoundResultsHtml(res,skins,ctx)}
+          ${renderRoundResultsHtml(res,skins,ctx)}${tripTwoManResultsHtml(r,ctx)}
           <div style="margin-top:10px;text-align:right;">
             <button class="btn btn-sm btn-outline" style="font-size:11px;" onclick="tripStartScoring(${di},${ri})">Edit Scores</button>
           </div>
@@ -14416,10 +14472,10 @@ function _leagueDoScoring(lg,s) {
   });
 
   const prevBtn = activeIdx > 0
-    ? `<button class="btn btn-sm btn-outline" onclick="window._leagueSelectedGroup=${activeIdx-1};_leagueDoScoring(leagueCurrent(),leagueCurrentSession());">◀</button>`
+    ? `<button class="btn btn-sm btn-outline grp-arrow" onclick="window._leagueSelectedGroup=${activeIdx-1};_leagueDoScoring(leagueCurrent(),leagueCurrentSession());" aria-label="Previous group">&#8249;</button>`
     : '';
   const nextBtn = activeIdx < totalGroups - 1
-    ? `<button class="btn btn-sm btn-outline" onclick="window._leagueSelectedGroup=${activeIdx+1};_leagueDoScoring(leagueCurrent(),leagueCurrentSession());">▶</button>`
+    ? `<button class="btn btn-sm btn-outline grp-arrow" onclick="window._leagueSelectedGroup=${activeIdx+1};_leagueDoScoring(leagueCurrent(),leagueCurrentSession());" aria-label="Next group">&#8250;</button>`
     : '';
   const navHtml=`<div style="display:flex;gap:8px;margin-top:8px;">
     ${activeIdx>0?`<button class="btn btn-outline" style="flex:1;" onclick="window._leagueSelectedGroup=${activeIdx-1};_leagueDoScoring(leagueCurrent(),leagueCurrentSession());">← Prev Group</button>`:'<div style="flex:1;"></div>'}
@@ -14437,8 +14493,8 @@ function _leagueDoScoring(lg,s) {
       <button type="button" class="holes-toggle ${(S.config.scoringAdvance||'post')==='post'?'active':''}" style="font-size:10px;padding:2px 7px;" onclick="S.config.scoringAdvance='post';scheduleWrite();_leagueDoScoring(leagueCurrent(),leagueCurrentSession());">By Player</button>
       <button type="button" class="holes-toggle ${(S.config.scoringAdvance||'post')==='live'?'active':''}" style="font-size:10px;padding:2px 7px;" onclick="S.config.scoringAdvance='live';scheduleWrite();_leagueDoScoring(leagueCurrent(),leagueCurrentSession());">By Hole</button>
     </div>
-    <div style="padding:8px 12px 0;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;flex-shrink:0;">
-      <div style="display:flex;gap:6px;flex-wrap:wrap;flex:1;">${groupPills}</div>
+    <div class="grp-nav">
+      <div class="grp-pills">${groupPills}</div>
       <div style="display:flex;gap:4px;flex-shrink:0;">${prevBtn}${nextBtn}</div>
     </div>
     <div class="fs-scr-body" id="league-score-body" style="padding:12px 12px 4px;">
@@ -14739,6 +14795,7 @@ function liveTripViews(t, r) {
     if (r.twoMan && r.twoMan.game) views.push({ id:'twoman', label:'2-Man', cols: [r.twoMan.game === 'bestball' ? '+/−' : 'Pts', 'Thru'], rows: tripTwoManRows(tripTwoManResults(cw, r), cw.activeHoles.length) });
     // The phone's card lists each foursome as the app's does (tripCardOrder).
     ({course, groups} = liveRoster(cw.course, cw.players, (r.groups || []).map((g, gi) => ({ ...g, playerIds: tripCardOrder(t, r, gi) })), cw));
+    groups.forEach(g => { g.teamBreak = tripCardTeamBreak(t, r, g.idx); });
   }
   // The trip game is NET STROKES (BZ), shown as the app's leaderboard shows it:
   // a total, not a score against par - "+240" read as 240 over (2026-10-05).
