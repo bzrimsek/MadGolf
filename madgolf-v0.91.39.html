@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.38  Build 2026-12-06 08:33 AM ET
+     Version : v0.91.39  Build 2026-12-06 08:49 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,7 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.39  2026-12-06  An empty phone or email box on the Players screen now says "phone" or "email".
 // v0.91.38  2026-12-06  The save sent as the page is hidden now asks the browser to finish it after the page is gone (keepalive), so a reload, a closed tab or an app swiped…
 // v0.91.37  2026-12-06  Players' phones and emails are no longer wiped by a reload.
 // v0.91.36  2026-12-03  Trip pairings are planned together, so nobody plays with the same person twice (BZ: a 20-player, five-day trip, day 5 the championship).
@@ -19,7 +20,6 @@ CHANGELOG
 // v0.91.32  2026-10-05  Comments name the live-board functions by their final names (liveViews, liveSrc, liveFromSrc).
 // v0.91.31  2026-10-05  Leagues and outings follow the same pattern as trips (BZ): every live board is now worked out on the live page itself, with the app's own engine, so…
 // v0.91.30  2026-10-05  The trip leaderboard keeps moving while the organizer's app is shut.
-// v0.91.29  2026-10-05  One link for the whole round, like Golf Genius.
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -515,7 +515,7 @@ input:checked+.slider:before{transform:translateX(20px);}
   </button>
   <div class="auth-status" id="authStatus"></div>
   <div style="position:absolute;bottom:24px;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:0 20px;">
-    <span id="splashVersion" style="font-size:11px;color:rgba(255,255,255,.3);font-weight:500;letter-spacing:.5px;">v0.42</span>
+    <span id="splashVersion" style="font-size:11px;color:rgba(255,255,255,.3);font-weight:500;letter-spacing:.5px;"></span>
     <span id="splashStatus" style="font-size:11px;font-weight:700;letter-spacing:.5px;padding:3px 8px;border-radius:20px;background:rgba(255,255,255,.08);color:rgba(255,255,255,.35);">—</span>
   </div>
 </div>
@@ -1226,8 +1226,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.38';
-const BUILD_TIME = '2026-12-06 08:33 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.39';
+const BUILD_TIME = '2026-12-06 08:49 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -2209,10 +2209,14 @@ function renderHistory() {
   </div>`;
 }
 
-function renderAll() {
-  // Keep splash version in sync with APP_VERSION
+/** The version on the sign-in screen: written at start-up, since the screen
+ *  shows before anything else renders (it read a hard-coded v0.42). */
+function showSplashVersion() {
   const sv = document.getElementById('splashVersion');
   if (sv) sv.textContent = 'v' + APP_VERSION;
+}
+function renderAll() {
+  showSplashVersion();
   renderHome();
   renderRoster();
   renderCourses();
@@ -9642,13 +9646,13 @@ function renderRoster() {
       </div>
       <div style="padding:1px 4px 7px;display:flex;align-items:center;gap:8px;">
         <span style="font-size:10px;font-weight:700;letter-spacing:.5px;color:var(--muted);flex-shrink:0;">PH</span>
-        <input type="tel" value="${formatPhone(decodePhone(p.phone||''))}" placeholder="(330) 555-1234"
+        <input type="tel" value="${formatPhone(decodePhone(p.phone||''))}" placeholder="phone"
           style="${is}width:100px;font-size:11px;"
           oninput="rosterUpdatePhone('${p.id}',this.value)"
           onfocus="this.style.borderBottomColor='var(--gold)'"
           onblur="this.style.borderBottomColor='transparent';this.value=formatPhone(this.value)">
         <span style="font-size:10px;font-weight:700;letter-spacing:.5px;color:var(--muted);flex-shrink:0;">EMAIL</span>
-        <input type="email" value="${esc(p.email||'')}" placeholder="name@example.com"
+        <input type="email" value="${esc(p.email||'')}" placeholder="email"
           style="${is}flex:1;font-size:11px;min-width:0;"
           onchange="rosterUpdateEmail('${p.id}',this.value)"
           onfocus="this.style.borderBottomColor='var(--gold)'"
@@ -15114,6 +15118,7 @@ function loadPastedJson() {
 const DEV_UID = 'QTKjcW0ArKPae2Y0uGicSKhwjnr1';
 
 function init() {
+  showSplashVersion();
   loadLocal();
 
   // ── Local file bypass ────────────────────────────────────────

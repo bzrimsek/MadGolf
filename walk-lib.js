@@ -736,6 +736,12 @@ async function walk(ctx, page, store, context) {
     await page.waitForTimeout(2200);
     const saved = Buffer.from(contacts()[id].phone || '', 'base64').toString();
     expect(saved === '3305554321', 'the account holds "' + saved + '" for the phone');
+    // An empty box says what goes in it, in a word that cannot pass for a
+    // number: "(330) 555-1234" in grey read as data on BZ's screen.
+    const hints = await page.evaluate(() => [...new Set([...document.querySelectorAll('#roster-rows input[type=tel], #roster-rows input[type=email]')].map(i => i.placeholder))]);
+    expect(hints.sort().join() === 'email,phone', 'the empty boxes hint "' + hints.join('", "') + '"');
+    const sv = await page.evaluate(() => document.getElementById('splashVersion').textContent === 'v' + APP_VERSION);
+    expect(sv, 'the sign-in screen does not show this version');
     return shown;
   });
   await step(ctx, 'Players: Import a CSV - says what it will change, changes only that, matches by name then GHIN', async () => {

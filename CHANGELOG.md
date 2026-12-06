@@ -2,6 +2,10 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.39  ·  2026-12-06 08:49 AM ET
+
+An empty phone or email box on the Players screen now says "phone" or "email". Its hint was a made-up number and address in grey, "(330) 555-1234" and "name@example.com", which on a screenshot of the wiped roster read as data. The sign-in screen shows this version: it showed a hard-coded v0.42 until a sign-in finished, because only the post-sign-in render wrote the real one. The walk checks both.
+
 ## v0.91.38  ·  2026-12-06 08:33 AM ET
 
 The save sent as the page is hidden now asks the browser to finish it after the page is gone (keepalive), so a reload, a closed tab or an app swiped away no longer cancels it mid-flight; WebKit, the iPhone's engine, reported the cancelled request as a page error. Browsers allow this only under 64KB, so a larger state is sent the ordinary way, as before. Ships with v0.91.37's fix for wiped phones and emails; its walk test passes in Chromium and WebKit and goes red in both with that fix removed.
