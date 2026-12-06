@@ -152,10 +152,16 @@ function coursePar(course) {
   if (course && course.holes && course.holes.length) return course.holes.reduce((a, h) => a + (h.par || 0), 0);
   return (course && course.par) || 72;
 }
+function strokeIndexOk(holes) {
+  const r = (holes || []).map(h => +h.hcpRating || 0).sort((a, b) => a - b);
+  return r.length > 0 && r.every((v, i) => v === i + 1);
+}
 function strokesOnHole(courseHcp, holeHcpRating, hcpScale) {
   const mod = hcpScale || 18;
   if (courseHcp >= 0) {
-    return Math.floor(courseHcp / mod) + (holeHcpRating <= courseHcp % mod ? 1 : 0);
+    // A hole with no stroke index (0) gets no extra stroke: 0 read as harder
+    // than every hole, so a 12 took a stroke on all eighteen.
+    return Math.floor(courseHcp / mod) + (holeHcpRating >= 1 && holeHcpRating <= courseHcp % mod ? 1 : 0);
   } else {
     const a = Math.abs(courseHcp);
     return -(Math.floor(a / mod) + (holeHcpRating > mod - a % mod ? 1 : 0));
@@ -579,6 +585,7 @@ function renderScorecardGroup(ctx, gi, grp, opts) {
       ${extraHtml}
     </div>
     <div style="border:1px solid var(--surf3);border-top:none;border-radius:0 0 8px 8px;overflow:hidden;padding:6px;">
+      ${strokeIndexOk(activeHoles) ? '' : `<div style="background:#fff4e5;border:1px solid #f5b041;border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:12px;line-height:1.35;">&#9888;&#65039; This course has no hole handicaps (stroke index 1&ndash;${activeHoles.length}, each once), so strokes cannot be placed by hole. Totals and net totals are right; hole-by-hole net, Stableford and best ball are not. Add them in Courses.</div>`}
       ${scorecardHdr(rowA, rowB.length?'FRONT':'HOLES', rowB.length?'OUT':'TOT', null, null, hcpRow)}
       ${frontRows}
       ${rowB.length?`<div style="border-top:2px solid var(--surf3);padding-top:4px;margin-top:4px;">

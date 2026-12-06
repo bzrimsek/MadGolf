@@ -2,6 +2,18 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.45  ·  2026-12-06 10:20 AM ET
+
+The BlueGolf import is gone: BlueGolf refused it for every course (HTTP 405, checked 2026-12-06), so it was a button that always failed. Course search is the import. And a backstop for hole handicaps: once per session, after the account loads, each course with a hole handicap missing or 0 is looked up in the course service by name and filled in when a course of that name comes back with the same par on every hole and a complete 1 to 18 set; only zeros are filled, a number already entered is never changed, and a course with no match stays marked in Courses and says so in the log. Unit tests cover the match: zeros filled from the right card, nothing from a card of zeros, a different par, another course, or a card that disagrees with a number already entered. For Reunion Nicklaus the service itself holds zeros; GolfPass, Stymie and Hole19 agree on its men's hole handicaps (17 1 5 3 7 13 9 15 11 / 4 18 6 10 2 12 8 14 16), for BZ to enter.
+
+## v0.91.44  ·  2026-12-06 10:17 AM ET
+
+Course import says when a course comes without hole handicaps. The course service returns Reunion Nicklaus with all eighteen hole handicaps 0 (Palmer, Watson and the other Reunion courses are complete), and the import saved them without a word; it now says so and offers to open the course to enter them. The Courses list marks any course without a full 1 to 18 set as no hole handicaps. Ships with v0.91.43's fix for the stroke on every hole. The BlueGolf import is refused by BlueGolf (HTTP 405 for every course, checked 2026-12-06); that is BZ's to decide.
+
+## v0.91.43  ·  2026-12-06 10:15 AM ET
+
+A course with no hole handicaps no longer puts a stroke on every hole. Empty stroke-index boxes are saved as 0, and 0 read as harder than every hole, so on BZ's Reunion Nicklaus card a 12 had a dot on all eighteen holes and a 25 two on each. A hole with no stroke index now gets no extra stroke (a 25 still gets its one per hole), every scorecard - in the app and on the live page - says plainly when the course's hole handicaps are not 1 to 18 each once, and the course editor names the missing and repeated numbers before it saves, which the organizer may still choose to do. Unit tests show the old totals (18 strokes for a 12, 36 for a 25) and the new ones.
+
 ## v0.91.42  ·  2026-12-06 09:28 AM ET
 
 The pairing sheet no longer wraps mid-line: each tee time sits in its own column with its foursome's two teams on a line each, the second under the first as 'vs ...'. Two players on the trip with one surname are told apart by their first initial (D. Rinicella and T. Rinicella), which BZ's own Day 4 showed as two identical names. Unit tests cover the tags: initials for a shared surname, the index with a plus handicap, full names in the schedule text, no A/B on a random trip.

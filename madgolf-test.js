@@ -188,7 +188,7 @@ const {
   toArr, encodePhone, decodePhone, formatPhone, uid, stripPII,
   saveLeagueMsg, tripSetStrokeAllowance,
   bestShell, leaguePartnersSub, tripFmtBadge, tripPlanGroups, tripAbLabels,
-  piiRestore, phoneDigits, parseCsv, rosterImportPlan, tripPlayerTag,
+  piiRestore, phoneDigits, parseCsv, rosterImportPlan, tripPlayerTag, strokeIndexOk, renderScorecardGroup, courseIndexFrom,
   stripValidScore,
   normalizeState,
 } = sandbox;
@@ -6123,6 +6123,43 @@ smoke('leagueCurrentSession returns session', () => {
   expect('tag: a unique surname as written, plus index', tripPlayerTag(t, 'm1', L, true), 'McGhee (A +1.2)');
   expect('tag: full name for the schedule text', tripPlayerTag(t, 'm1', L, false), 'Paul McGhee (A +1.2)');
   expect('tag: no A/B on a random trip', tripPlayerTag(t, 'm1', {}, true), 'McGhee (+1.2)');
+}
+
+// ── A course with no hole handicaps: no stroke on every hole, and the card says so ──
+// BZ's Reunion Nicklaus card showed a dot on all 18 holes for a 12 and two for
+// a 25: empty stroke-index boxes are saved as 0, and 0 read as the hardest hole.
+{
+  const none = Array.from({ length: 18 }, (_, i) => ({ num: i + 1, par: 4, hcpRating: 0 }));
+  const good = Array.from({ length: 18 }, (_, i) => ({ num: i + 1, par: 4, hcpRating: i + 1 }));
+  expect('stroke index: 1-18 once each is usable', strokeIndexOk(good), true);
+  expect('stroke index: all zero is not', strokeIndexOk(none), false);
+  expect('stroke index: a repeated number is not', strokeIndexOk(good.map(h => h.num === 2 ? { ...h, hcpRating: 1 } : h)), false);
+  const total = (ch, holes) => holes.reduce((a, h) => a + strokesOnHole(ch, h.hcpRating, 18), 0);
+  expect('no index: a 12 gets no extra strokes (was 18)', total(12, none), 0);
+  expect('no index: a 25 gets its one per hole (was 36)', total(25, none), 18);
+  expect('with index: a 12 gets 12', total(12, good), 12);
+  expect('with index: a 25 gets 25', total(25, good), 25);
+  const ctx = { players: [{ id: 'k', name: 'Kurt Kodrich', courseHcp: 12 }], activeHoles: none, hcpScale: 18, scores: {}, format: 'stroke' };
+  const card = renderScorecardGroup(ctx, 0, { playerIds: ['k'], label: '9:20 AM' }, {});
+  expect('scorecard: warns when the course has no hole handicaps', /no hole handicaps/.test(card), true);
+  const ok = renderScorecardGroup({ ...ctx, activeHoles: good }, 0, { playerIds: ['k'], label: '9:20 AM' }, {});
+  expect('scorecard: no warning on a complete card', /no hole handicaps/.test(ok), false);
+}
+
+// ── Hole handicap backstop: fill 0s only from a matching, complete card ──────
+{
+  const pars = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
+  const si = [7, 13, 17, 1, 11, 5, 15, 9, 3, 8, 14, 18, 2, 12, 6, 16, 10, 4];
+  const api = (name, hcps, p = pars) => ({ name, scorecard: p.map((par, i) => ({ Hole: i + 1, Par: par, Handicap: hcps[i] })) });
+  const zeros = { name: 'Reunion Palmer', holes: pars.map((par, i) => ({ num: i + 1, par, hcp: 0 })) };
+  expect('backstop: fills all-zero holes from a matching card', JSON.stringify(courseIndexFrom(zeros, [api('Reunion Watson', si.slice().reverse()), api('reunion  palmer', si)])), JSON.stringify(si));
+  expect('backstop: the service has zeros too - nothing', courseIndexFrom(zeros, [api('Reunion Palmer', si.map(() => 0))]), null);
+  expect('backstop: a different par on a hole - nothing', courseIndexFrom(zeros, [api('Reunion Palmer', si, pars.map((p, i) => i === 4 ? 5 : p))]), null);
+  expect('backstop: another course\'s card - nothing', courseIndexFrom(zeros, [api('Reunion Watson', si)]), null);
+  const partial = { name: 'Reunion Palmer', holes: zeros.holes.map((h, i) => ({ ...h, hcp: i === 0 ? 7 : 0 })) };
+  expect('backstop: agrees with a number already entered - fills', !!courseIndexFrom(partial, [api('Reunion Palmer', si)]), true);
+  const clash = { name: 'Reunion Palmer', holes: zeros.holes.map((h, i) => ({ ...h, hcp: i === 0 ? 2 : 0 })) };
+  expect('backstop: disagrees with a number entered - leaves it alone', courseIndexFrom(clash, [api('Reunion Palmer', si)]), null);
 }
 
 // ── 100. The trip's groups, planned together ─────────────────

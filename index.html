@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.42  Build 2026-12-06 09:28 AM ET
+     Version : v0.91.45  Build 2026-12-06 10:20 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,9 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.45  2026-12-06  The BlueGolf import is gone: BlueGolf refused it for every course (HTTP 405, checked 2026-12-06), so it was a button that always failed.
+// v0.91.44  2026-12-06  Course import says when a course comes without hole handicaps.
+// v0.91.43  2026-12-06  A course with no hole handicaps no longer puts a stroke on every hole.
 // v0.91.42  2026-12-06  The pairing sheet no longer wraps mid-line: each tee time sits in its own column with its foursome's two teams on a line each, the second under the…
 // v0.91.41  2026-12-06  The live board's 2-man rows call the shared surname function rather than holding a reference to it: pages.py copies to live.html only what it sees…
 // v0.91.40  2026-12-06  The pairing sheet says who the partners are.
@@ -17,9 +20,6 @@ CHANGELOG
 // v0.91.38  2026-12-06  The save sent as the page is hidden now asks the browser to finish it after the page is gone (keepalive), so a reload, a closed tab or an app swiped…
 // v0.91.37  2026-12-06  Players' phones and emails are no longer wiped by a reload.
 // v0.91.36  2026-12-03  Trip pairings are planned together, so nobody plays with the same person twice (BZ: a 20-player, five-day trip, day 5 the championship).
-// v0.91.35  2026-10-05  Closing a round, and the trip standings during one (BZ: yes to all three).
-// v0.91.34  2026-10-05  The leaderboard says its delay and counts down (BZ: a note about the delay and, if reasonable, a timer).
-// v0.91.33  2026-10-05  Two phones scoring one foursome now see each other's scores.
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -852,21 +852,6 @@ input:checked+.slider:before{transform:translateX(20px);}
       </div>
       <div id="cApiStatus" style="font-size:13px;color:var(--muted);margin:6px 0;min-height:18px;"></div>
       <div id="cApiResults"></div>
-      <div style="border-top:1px solid var(--surf3);margin:16px 0 12px;"></div>
-      <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:8px;">OR IMPORT FROM A BLUEGOLF URL</div>
-      <div class="field">
-        <label>BlueGolf Scorecard URL or Slug</label>
-        <input type="text" id="cImportUrl" placeholder="https://course.bluegolf.com/bluegolf/course/course/COURSESLUG/detailedscorecard.htm" style="font-size:12px;">
-      </div>
-      <button class="btn btn-gold btn-full" style="margin-bottom:14px;" onclick="fetchBluegolf()">Fetch Tees</button>
-      <div id="cImportStatus" style="font-size:13px;color:var(--muted);margin-bottom:8px;min-height:18px;"></div>
-      <div id="cImportList"></div>
-      <div id="cImportActions" style="display:none;">
-        <div class="modal-actions">
-          <button class="btn btn-outline" onclick="closeModal('courseModal')">Cancel</button>
-          <button class="btn btn-gold" onclick="saveImportedTees()">Save Selected</button>
-        </div>
-      </div>
     </div>
   </div>
 </div>
@@ -1226,8 +1211,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.42';
-const BUILD_TIME = '2026-12-06 09:28 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.45';
+const BUILD_TIME = '2026-12-06 10:20 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -2011,6 +1996,7 @@ async function fbLoad() {
     }
     // Offer trip scoring rejoin once per session after data is loaded
     checkRejoin();
+    courseIndexBackstop();
   } catch(e) {
     setSyncStatus('offline', '#f87171');
     appLog('fbLoad failed: ' + e.message);
@@ -2788,10 +2774,18 @@ function coursePar(course) {
   if (course && course.holes && course.holes.length) return course.holes.reduce((a, h) => a + (h.par || 0), 0);
   return (course && course.par) || 72;
 }
+/** A round's holes carry a usable stroke index when it runs 1..n, each once.
+ *  A course saved with the boxes empty stores 0 on every hole. */
+function strokeIndexOk(holes) {
+  const r = (holes || []).map(h => +h.hcpRating || 0).sort((a, b) => a - b);
+  return r.length > 0 && r.every((v, i) => v === i + 1);
+}
 function strokesOnHole(courseHcp, holeHcpRating, hcpScale) {
   const mod = hcpScale || 18;
   if (courseHcp >= 0) {
-    return Math.floor(courseHcp / mod) + (holeHcpRating <= courseHcp % mod ? 1 : 0);
+    // A hole with no stroke index (0) gets no extra stroke: 0 read as harder
+    // than every hole, so a 12 took a stroke on all eighteen.
+    return Math.floor(courseHcp / mod) + (holeHcpRating >= 1 && holeHcpRating <= courseHcp % mod ? 1 : 0);
   } else {
     const a = Math.abs(courseHcp);
     return -(Math.floor(a / mod) + (holeHcpRating > mod - a % mod ? 1 : 0));
@@ -3549,6 +3543,7 @@ function renderScorecardGroup(ctx, gi, grp, opts) {
       ${extraHtml}
     </div>
     <div style="border:1px solid var(--surf3);border-top:none;border-radius:0 0 8px 8px;overflow:hidden;padding:6px;">
+      ${strokeIndexOk(activeHoles) ? '' : `<div style="background:#fff4e5;border:1px solid #f5b041;border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:12px;line-height:1.35;">&#9888;&#65039; This course has no hole handicaps (stroke index 1&ndash;${activeHoles.length}, each once), so strokes cannot be placed by hole. Totals and net totals are right; hole-by-hole net, Stableford and best ball are not. Add them in Courses.</div>`}
       ${scorecardHdr(rowA, rowB.length?'FRONT':'HOLES', rowB.length?'OUT':'TOT', null, null, hcpRow)}
       ${frontRows}
       ${rowB.length?`<div style="border-top:2px solid var(--surf3);padding-top:4px;margin-top:4px;">
@@ -4191,7 +4186,7 @@ function fsStartCurrentGame(){
 function fsGetActiveCourse(){
   const c=fsGetCourse(window._fsCourseId);
   if(!c){toast('Course not found');return null;}
-  if(!c.holes||!c.holes.length){toast('Course missing hole data — re-import from BlueGolf');return null;}
+  if(!c.holes||!c.holes.length){toast('Course missing hole data — import it again (Courses → Add → Import) or enter its scorecard');return null;}
   return c;
 }
 function fsGetActivePlayers(){return(window._fsPicked||[]).map(id=>fsPlayerById(id)).filter(Boolean);}
@@ -9871,7 +9866,6 @@ async function rosterRefreshGhin() {
 // ═══════════════════════════════════════════════════════════════
 // COURSES TAB
 // ═══════════════════════════════════════════════════════════════
-let _importedTees = []; // holds tees returned from BlueGolf import
 
 function switchCourseTab(tab) {
   const m = tab === 'manual';
@@ -9881,60 +9875,10 @@ function switchCourseTab(tab) {
   document.getElementById('cTabImport').classList.toggle('active', !m);
 }
 
-async function fetchBluegolf(existingUrl) {
-  const raw = existingUrl || (document.getElementById('cImportUrl').value || '').trim();
-  if (!raw) { toast('Paste a BlueGolf URL or course slug first'); return; }
-  let url = raw;
-  if (!raw.startsWith('http')) {
-    const slug = raw.replace(/[/]+$/, '').split('/').pop();
-    url = `https://course.bluegolf.com/bluegolf/course/course/${slug}/detailedscorecard.htm`;
-  } else if (raw.includes('bluegolf.com') && !raw.includes('detailedscorecard')) {
-    url = raw.replace(/[/]+$/, '') + '/detailedscorecard.htm';
-  }
-  const statusEl = document.getElementById('cImportStatus');
-  const listEl   = document.getElementById('cImportList');
-  const actEl    = document.getElementById('cImportActions');
-  statusEl.textContent = 'Fetching…';
-  listEl.innerHTML = '';
-  actEl.style.display = 'none';
-  _importedTees = [];
-  try {
-    const proxy = (S.config.ghinProxyUrl || 'https://ghin-proxy.brianzrimsek.workers.dev')
-                  + '/bluegolf?url=' + encodeURIComponent(url);
-    const resp = await fetchWithTimeout(proxy, {}, 15000);
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.error || 'HTTP ' + resp.status);
-    if (data.error) throw new Error(data.error);
-    const all = data.tees || [];
-    if (!all.length) throw new Error('No tee data found');
-    const savedKeys = new Set((S.courses || []).filter(c => c.sourceUrl === url).map(c => c.teeColor));
-    _importedTees = all.filter(t => !savedKeys.has(t.teeName));
-    const doneCount = all.length - _importedTees.length;
-    statusEl.textContent = (data.courseName || 'Course found') + (doneCount ? ' · ' + doneCount + ' tee' + (doneCount>1?'s':'') + ' already saved' : '');
-    if (!_importedTees.length) {
-      listEl.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:8px 0">All tees already saved.</div>';
-      return;
-    }
-    listEl.innerHTML = _importedTees.map((t, i) => `
-      <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--surf3);">
-        <input type="checkbox" data-idx="${i}" style="width:18px;height:18px;accent-color:var(--gold);" checked>
-        <label style="display:flex;align-items:center;gap:3px;font-size:10px;color:var(--muted);cursor:pointer;" title="Standard (default) tee">
-          <input type="radio" name="importStd" data-idx="${i}" ${i===0?'checked':''} style="accent-color:var(--gold);">std</label>
-        <div style="flex:1;min-width:0;">
-          <div style="font-size:14px;font-weight:600;">${esc(t.teeName)}</div>
-          <div style="font-size:12px;color:var(--muted);">Slope ${t.slope} · Rating ${t.rating} · Par ${t.par} · ${t.nineHole?9:18} holes</div>
-        </div>
-      </div>`).join('');
-    actEl.style.display = '';
-  } catch(e) {
-    statusEl.textContent = 'Error: ' + e.message;
-    appLog('BlueGolf failed: ' + e.message);
-  }
-}
 
 // Build a course from a set of tees where the USER picks which is the "standard" (base) tee — the
 // default for events and the source of the shared stroke indexes (option B). The tips or forward
-// tees go in the tees list. Shared by the BlueGolf import and the golfcourseapi import.
+// tees go in the tees list. Used by the course-search import.
 // tees: normalized [{color, slope, rating, par, nineHole, holes:[{num,par,hcp}]}].
 function buildCourseFromTees(tees, stdIdx, meta) {
   meta = meta || {};
@@ -10005,6 +9949,44 @@ function applyApiLocationSort() {
   _apiResults.sort((a, b) => (a._dist == null ? Infinity : a._dist) - (b._dist == null ? Infinity : b._dist));
 }
 
+/** The hole handicaps a course is missing, from a course-service result for the
+ *  same course: same name, same par on every hole, and a full 1..n set. Only
+ *  holes at 0 are filled, and only when every number already entered agrees.
+ *  Returns the full list of hole handicaps, or null when nothing fits. */
+function courseIndexFrom(course, results) {
+  const holes = (course && course.holes) || [];
+  if (!holes.length) return null;
+  const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  for (const r of results || []) {
+    if (!r || norm(r.name) !== norm(course.name)) continue;
+    const sc = (r.scorecard || []).map(h => ({ num: +h.Hole, par: +h.Par, hcp: +h.Handicap })).sort((a, b) => a.num - b.num);
+    if (sc.length !== holes.length || !strokeIndexOk(sc.map(h => ({ hcpRating: h.hcp })))) continue;
+    if (holes.some((h, i) => +h.par !== sc[i].par || ((+h.hcp || 0) > 0 && +h.hcp !== sc[i].hcp))) continue;
+    return sc.map(h => h.hcp);
+  }
+  return null;
+}
+/** BACKSTOP FOR HOLE HANDICAPS, once per session after the account loads: each
+ *  course with a hole handicap missing or 0 is looked up in the course service
+ *  and filled when courseIndexFrom finds a match; anything else stays marked
+ *  in Courses. Nothing already entered is changed. */
+let _indexBackstopRan = false;
+async function courseIndexBackstop() {
+  if (_indexBackstopRan || !_fbLoaded) return; _indexBackstopRan = true;
+  const need = (S.courses || []).filter(c => c.holes && c.holes.length && !strokeIndexOk(c.holes.map(h => ({ hcpRating: h.hcp }))));
+  const filled = [];
+  for (const c of need) {
+    try {
+      const res = await fetchWithTimeout(`${GOLF_API_URL}/?q=${encodeURIComponent(c.name)}`, {}, 10000);
+      const data = res.ok ? await res.json() : null;
+      const list = Array.isArray(data) ? data : ((data && data.courses) || []);
+      const idx = courseIndexFrom(c, list);
+      if (idx) { c.holes.forEach((h, i) => { h.hcp = idx[i]; h.hcpRating = idx[i]; }); filled.push(c.name); }
+      else appLog('hole handicaps: no complete match for ' + c.name);
+    } catch (e) { appLog('hole handicaps backstop: ' + c.name + ': ' + e.message); }
+  }
+  if (filled.length) { scheduleWrite(); renderCourses(); toast('Hole handicaps filled from course data: ' + filled.join(', '), 5000); }
+}
 async function searchGolfCourses() {
   const name = (document.getElementById('cApiSearch').value || '').trim();
   if (!name) { toast('Type a course name'); return; }
@@ -10064,32 +10046,10 @@ function importApiCourse() {
   if (!course) { toast('That course has no usable scorecard/tee data'); return; }
   S.courses.push(course);
   scheduleWrite(); closeModal('courseModal'); renderCourses();
+  // The course service sends some courses with every hole handicap 0 (Reunion
+  // Nicklaus did); say so now rather than on a scorecard on the first tee.
+  if (!strokeIndexOk(course.holes)) return openConfirm('Hole handicaps missing', esc(course.name) + ' was imported, but the course data has no hole handicaps, so strokes cannot be placed by hole.<br><br>Open it in Courses and enter the HCP row (1 to ' + course.holes.length + ') from the scorecard.', () => openCourseModal(course.id));
   toast('Course imported \u2713');
-}
-function saveImportedTees() {
-  const checks = document.querySelectorAll('#cImportList input[type=checkbox]:checked');
-  if (!checks.length) { toast('Select at least one tee'); return; }
-  const sel = [...checks].map(cb => _importedTees[parseInt(cb.dataset.idx)]).filter(Boolean);
-  if (!sel.length) return;
-  const stdRadio = document.querySelector('#cImportList input[name="importStd"]:checked');
-  const stdTee = stdRadio ? _importedTees[parseInt(stdRadio.dataset.idx)] : null;
-  // One physical course = one entry. The user's chosen "standard" tee is the base (default + shared
-  // stroke indexes, option B); the other selected tees (tips / forward) go in the tees list.
-  const norm = t => ({ color: t.teeName, slope: t.slope, rating: t.rating, par: t.par, nineHole: t.nineHole,
-    holes: t.holes.map(h => ({ num: h.num, par: h.par, hcp: h.hcp })) });
-  const byCourse = {};
-  sel.forEach(t => { (byCourse[t.courseName] = byCourse[t.courseName] || []).push(t); });
-  let savedTees = 0;
-  Object.values(byCourse).forEach(tees => {
-    const stdIdx = stdTee && tees.includes(stdTee) ? tees.indexOf(stdTee)
-                 : tees.reduce((best, t, i, a) => (t.slope || 0) > (a[best].slope || 0) ? i : best, 0); // fallback: longest
-    S.courses.push(buildCourseFromTees(tees.map(norm), stdIdx, { name: tees[0].courseName, sourceUrl: tees[0].sourceUrl }));
-    savedTees += tees.length;
-  });
-  scheduleWrite();
-  closeModal('courseModal');
-  renderCourses();
-  toast(savedTees + ' tee' + (savedTees > 1 ? 's' : '') + ' saved ✓');
 }
 
 // Tee manager — add / edit / delete a course's alternate tees (color + slope + rating; hole indexes
@@ -10151,10 +10111,6 @@ function saveTee() {
   }
   atResetForm(); scheduleWrite(); renderAddTeeList(); renderCourses();
 }
-function openImportForSource(url) {
-  openCourseModal();
-  setTimeout(() => { switchCourseTab('import'); document.getElementById('cImportUrl').value = url; fetchBluegolf(url); }, 80);
-}
 
 function sortedCourses() {
   const courses = S.courses || [];
@@ -10213,7 +10169,7 @@ function renderCourses() {
     return `<div class="list-item">
       <div style="flex:1;min-width:0;">
         <div class="li-main">${isHome ? '🏠 ' : ''}${esc(c.name)}${c.teeColor ? ` <span style="font-size:11px;color:var(--muted)">${esc(c.teeColor)}</span>` : ''}</div>
-        <div class="li-sub">Slope ${c.slope || '—'} · Rating ${c.rating || '—'} · Par ${par} · ${c.nineHole ? '9' : '18'} holes${(()=>{const n=courseTees(c).length;return n>1?` · ${n} tees`:'';})()}</div>
+        <div class="li-sub">Slope ${c.slope || '—'} · Rating ${c.rating || '—'} · Par ${par} · ${c.nineHole ? '9' : '18'} holes${(()=>{const n=courseTees(c).length;return n>1?` · ${n} tees`:'';})()}${c.holes&&c.holes.length&&!strokeIndexOk(c.holes.map(h=>({hcpRating:h.hcp})))?' · <span style="color:#c0392b;font-weight:600;">&#9888; no hole handicaps</span>':''}</div>
       </div>
       <div class="li-actions">
         <button class="btn btn-sm btn-outline" title="${isTrip ? 'Remove from Trip Courses' : 'Mark as Trip Course'}" onclick="toggleTripCourse('${c.id}')" style="${isTrip ? 'background:var(--gold);border-color:var(--gold);color:var(--g800);font-weight:700;' : ''}">✈️</button>
@@ -10246,11 +10202,6 @@ function openCourseModal(id) {
   const c = id ? S.courses.find(x => x.id === id) : null;
   document.getElementById('courseModalTitle').textContent = c ? 'Edit Course' : 'Add Course';
   // Reset import tab
-  document.getElementById('cImportUrl').value      = '';
-  document.getElementById('cImportStatus').textContent = '';
-  document.getElementById('cImportList').innerHTML = '';
-  document.getElementById('cImportActions').style.display = 'none';
-  _importedTees = [];
   _apiResults = []; _apiPicked = null;
   ['cApiResults','cApiStatus'].forEach(id => { const e = document.getElementById(id); if (e) e.innerHTML = e.textContent = ''; });
   { const e = document.getElementById('cApiSearch'); if (e) e.value = ''; }
@@ -10327,7 +10278,7 @@ function getScorecardValues() {
 }
 
 function saveCourse() {
-  // Manual tab only — import tab uses saveImportedTees()
+  // Manual tab only — the import tab uses importApiCourse()
   const name = esc(document.getElementById('cName').value);
   if (!name) { toast('Course name is required'); return; }
   const slope  = parseFloat(document.getElementById('cSlope').value) || null;
@@ -10338,6 +10289,17 @@ function saveCourse() {
     ? Array.from({length: _courseHoles}, (_, i) => ({ num: i+1, par: parVals[i] || 4, hcpRating: hcpVals[i] || 0, hcp: hcpVals[i] || 0 }))
     : null;
   const par = hasScorecard ? parVals.reduce((a,b) => a+b, 0) : null;
+  // Missing or repeated hole handicaps put a stroke on the wrong holes (all of
+  // them, when empty). Say which before saving; the organizer may still save.
+  if (holes && !strokeIndexOk(holes) && !saveCourse._ok) {
+    const n = holes.length, have = holes.map(h => h.hcp).filter(v => v >= 1 && v <= n);
+    const missing = Array.from({ length: n }, (_, i) => i + 1).filter(v => !have.includes(v));
+    const dup = [...new Set(have.filter((v, i) => have.indexOf(v) !== i))];
+    openConfirm('Hole handicaps incomplete', 'Each hole needs a handicap (stroke index) from 1 to ' + n + ', each used once, or strokes land on the wrong holes.<br><br>'
+      + (missing.length ? 'Missing: ' + missing.join(', ') + '.<br>' : '') + (dup.length ? 'Used twice: ' + dup.join(', ') + '.<br>' : '')
+      + '<br>Save anyway?', () => { saveCourse._ok = true; try { saveCourse(); } finally { saveCourse._ok = false; } });
+    return;
+  }
   const existing = _editingCourseId ? S.courses.find(c => c.id === _editingCourseId) : null;
   const tcEl = document.getElementById('cTripCourse');
   const course = {

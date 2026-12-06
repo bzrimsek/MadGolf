@@ -57,7 +57,6 @@ const STUB_HOSTS = [
   [/^https:\/\/fonts\.gstatic\.com\//, { contentType: 'font/woff2', body: '' }],
   [/^https:\/\/ghin-proxy\.brianzrimsek\.workers\.dev\//, { contentType: 'application/json', body: '{}' }],
   [/^https:\/\/course-proxy\.brianzrimsek\.workers\.dev\//, { contentType: 'application/json', body: '[]' }],
-  [/^https:\/\/course\.bluegolf\.com\//, { contentType: 'text/html', body: '' }],
 ];
 
 const typeOf = n => n.endsWith('.json') ? 'application/json' : n.endsWith('.js') ? 'text/javascript'
