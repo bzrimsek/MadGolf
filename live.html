@@ -982,6 +982,17 @@ function tripTwoManRows(res, holes) {
       x.thru >= holes ? 'F' : !x.thru ? '—' : String(x.thru)]
   }));
 }
+function tripTwoManDayWinners(t) {
+  const out = [];
+  tripDays(t).forEach((d, di) => ((t.days && t.days[d] && t.days[d].rounds) || []).forEach(r => {
+    if (!r.completed || !r.twoMan || !r.twoMan.game) return;
+    const ctx = tripScoringCtx(t, r); if (!ctx) return;
+    const rows = tripTwoManRows(tripTwoManResults(ctx, r), ctx.activeHoles.length);
+    const winners = rows.filter(x => x.pos === '1' || x.pos === 'T1').map(x => ({ name: x.name, score: x.primary }));
+    if (winners.length) out.push({ day: di + 1, label: r.label || '', game: r.twoMan.game === 'bestball' ? 'Best Ball' : 'Stableford', winners });
+  }));
+  return out;
+}
 function tripAbLabels(t) {
   const players = tripPlayers(t), out = {};
   if (((t.settings && t.settings.groupMethod) || 'abcd') === 'random') { players.forEach(p => { out[p.id] = ''; }); return out; }
@@ -1413,6 +1424,10 @@ function liveTripViews(t, r) {
   // The trip game is NET STROKES (BZ), shown as the app's leaderboard shows it:
   // a total, not a score against par - "+240" read as 240 over (2026-10-05).
   views.push({ id:'trip', label:'Trip', cols: tripBoardCols(r), rows: tripBoardRows(t, r) });
+  // Every finished day's 2-man winners, on a tab of their own.
+  const days = tripTwoManDayWinners(t);
+  if (days.length) views.push({ id:'twoman-days', label:'2-Man Days', cols: ['Day', 'Score'],
+    rows: days.flatMap(d => d.winners.map(w => ({ pos: '', name: w.name, primary: w.score, secondary: 'Day ' + d.day, vals: ['Day ' + d.day + ' · ' + d.game, w.score] }))) });
   return { title, views, course, groups };
 }
 function liveLeagueViews(lg, s) {

@@ -766,6 +766,8 @@ async function main() {
     const want = expectedTwoMan(t, r).map(w => w.name);
     const lp = await context.newPage(); listen(lp, rep);
     await watchBoard(lp, sid);
+    // Day 1 is saved: the live page lists its winners on a tab of their own.
+    expect(await lp.locator('#tabs .tab').filter({ hasText: /^2-Man Days$/ }).count(), 'no 2-Man Days tab on the live board after day 1 was saved');
     const tab = lp.locator('#tabs .tab').filter({ hasText: /^2-Man$/ });
     expect(await tab.count(), 'no 2-Man tab on the live board');
     await tab.first().click(); await lp.waitForTimeout(300);
@@ -930,7 +932,20 @@ async function main() {
       expect(ordered, 'day ' + (d + 1) + ' 2-man result is not best first');
       expect(rows.length === 10, 'day ' + (d + 1) + ': ' + rows.length + ' teams, expected 10');
     }
-    return '4 days on the board; 4 two-man games agree';
+    // DAILY 2-MAN WINNERS: each day's best team as worked here, on the app's
+    // Results screen under the trip standings.
+    const wins = await page.evaluate(() => tripTwoManDayWinners(tripActive()));
+    expect(wins.length === 4, wins.length + ' days of 2-man winners, expected 4');
+    for (let d = 0; d < 4; d++) {
+      const r = t.days[Object.keys(t.days).sort()[d]].rounds[0], w = expectedTwoMan(t, r);
+      const best = r.twoMan.game === 'stableford' ? Math.max(...w.map(x => x.score)) : Math.min(...w.map(x => x.score));
+      const want = w.filter(x => x.score === best).map(x => x.name).sort().join(), got = wins[d].winners.map(x => x.name).sort().join();
+      expect(got === want, 'day ' + (d + 1) + ' 2-man winners [' + got + '], worked here [' + want + ']');
+    }
+    await hubCard(page, 'results');
+    const res = (await page.locator('.tab.active').innerText()).replace(/\s+/g, ' ');
+    expect(/Daily 2-Man Winners/i.test(res) && wins.every(d => res.includes(d.winners[0].name)), 'the Results screen does not list the daily 2-man winners');
+    return '4 days on the board; 4 two-man games agree; winners on Results';
   });
   await step(ctx, 'Trip 5: the championship is seated by standing, leaders last, with partners inside each group', async () => {
     await pairRound(page, 4, 0);

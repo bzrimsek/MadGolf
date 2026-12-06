@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.49  Build 2026-12-06 10:54 AM ET
+     Version : v0.91.50  Build 2026-12-06 11:10 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,7 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.50  2026-12-06  Daily 2-man winners show under the Trip Leaderboard on the app's Results screen - a line per finished day, its game and its winning team, ties all…
 // v0.91.49  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
 // v0.91.48  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
 // v0.91.47  2026-12-06  A trip scorecard lists its foursome by team: the first team's A then its B, then the second team's, when the round has a 2-man game; otherwise the A…
@@ -19,7 +20,6 @@ CHANGELOG
 // v0.91.43  2026-12-06  A course with no hole handicaps no longer puts a stroke on every hole.
 // v0.91.42  2026-12-06  The pairing sheet no longer wraps mid-line: each tee time sits in its own column with its foursome's two teams on a line each, the second under the…
 // v0.91.41  2026-12-06  The live board's 2-man rows call the shared surname function rather than holding a reference to it: pages.py copies to live.html only what it sees…
-// v0.91.40  2026-12-06  The pairing sheet says who the partners are.
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -1231,8 +1231,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.49';
-const BUILD_TIME = '2026-12-06 10:54 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.50';
+const BUILD_TIME = '2026-12-06 11:10 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -1311,6 +1311,9 @@ function decodePhone(stored) {
   if (!stored) return '';
   try { const d = atob(stored); return /^\d+$/.test(d) ? d : stored; } catch(e) { return stored; }
 }
+/** A tee time as a group chip shows it: "9:20", not "9:20 AM" - five full
+ *  times and two arrows do not fit a phone's width. The card says AM or PM. */
+function chipTime(s) { return String(s || '').replace(/\s*[AP]\.?M\.?$/i, ''); }
 function formatPhone(digits) {
   const d = phoneDigits(digits);
   if (d.length === 10) return `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`;
@@ -8686,7 +8689,7 @@ function outingRenderScoring(g) {
         border:1.5px solid ${isAct?'var(--gold)':grpDone?'#27ae60':'var(--surf3)'};
         background:${isAct?'var(--gold)':grpDone?'#e8f8f0':'transparent'};
         color:${isAct?'#fff':grpDone?'#27ae60':'var(--muted)'};">
-      ${esc(grp.label||('G'+(gi+1)))}${grpDone?' ✓':''}
+      ${esc(chipTime(grp.label||('G'+(gi+1))))}${grpDone?' ✓':''}
     </button>`;
   }).join('');
 
@@ -8784,7 +8787,7 @@ function outingRenderTeamScoring(g, course) {
         border:1.5px solid ${isActive?'var(--gold)':grpDone?'#27ae60':'var(--surf3)'};
         background:${isActive?'var(--gold)':grpDone?'#e8f8f0':'transparent'};
         color:${isActive?'#fff':grpDone?'#27ae60':'var(--muted)'};">
-      ${esc(grp.label || ('G' + (gi + 1)))}${grpDone ? ' ✓' : ''}
+      ${esc(chipTime(grp.label || ('G' + (gi + 1))))}${grpDone ? ' ✓' : ''}
     </button>`;
   }).join('');
 
@@ -11763,6 +11766,19 @@ function tripTwoManRows(res, holes) {
       x.thru >= holes ? 'F' : !x.thru ? '—' : String(x.thru)]
   }));
 }
+/** Each finished day's 2-man winners, in trip order: [{ day, label, game,
+ *  winners: [{ name, score }] }]. Ties all win. A round counts once saved. */
+function tripTwoManDayWinners(t) {
+  const out = [];
+  tripDays(t).forEach((d, di) => ((t.days && t.days[d] && t.days[d].rounds) || []).forEach(r => {
+    if (!r.completed || !r.twoMan || !r.twoMan.game) return;
+    const ctx = tripScoringCtx(t, r); if (!ctx) return;
+    const rows = tripTwoManRows(tripTwoManResults(ctx, r), ctx.activeHoles.length);
+    const winners = rows.filter(x => x.pos === '1' || x.pos === 'T1').map(x => ({ name: x.name, score: x.primary }));
+    if (winners.length) out.push({ day: di + 1, label: r.label || '', game: r.twoMan.game === 'bestball' ? 'Best Ball' : 'Stableford', winners });
+  }));
+  return out;
+}
 /** The 2-man section of a round's results screen. */
 function tripTwoManResultsHtml(r, ctx) {
   const res = tripTwoManResults(ctx, r); if (!res) return '';
@@ -12488,7 +12504,7 @@ function tripRenderScoringScreen(){
   const groupPills=validGroups.map(({grp,gi,players},idx)=>{
     const grpDone=players.every(p=>ctx.activeHoles.every(h=>(ctx.scores[p.id]||{})[h.num]!=null));
     const isAct=idx===activeIdx;
-    return `<button type="button" onclick="tripNavGroup(${idx});" style="padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;border:1.5px solid ${isAct?'var(--gold)':grpDone?'#27ae60':'var(--surf3)'};background:${isAct?'var(--gold)':grpDone?'#e8f8f0':'transparent'};color:${isAct?'#fff':grpDone?'#27ae60':'var(--muted)'};">${esc(grp.label||('G'+(gi+1)))}${grpDone?' ✓':''}</button>`;
+    return `<button type="button" onclick="tripNavGroup(${idx});" style="padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;border:1.5px solid ${isAct?'var(--gold)':grpDone?'#27ae60':'var(--surf3)'};background:${isAct?'var(--gold)':grpDone?'#e8f8f0':'transparent'};color:${isAct?'#fff':grpDone?'#27ae60':'var(--muted)'};">${esc(chipTime(grp.label||('G'+(gi+1))))}${grpDone?' ✓':''}</button>`;
   }).join('');
   const extra=active&&isScram?`Team CH ${scrambleTeamCH(active.players,ctx.course,ctx.is9,pcts)}`:'';
   const cardsHtml=active?renderScorecardGroup(ctx,active.gi,{...active.grp,playerIds:tripCardOrder(t,r,active.gi)},{teamBreak:tripCardTeamBreak(t,r,active.gi),pidAttr:'data-tpid',grpAttr:'data-tgrpkey',onInput:'tripOnScoreInput(this)',onTeam:'tripOnScoreInput(this)',pfxA:'rA_',pfxB:'rB_',pfxT:'tot_',extraInfo:extra}):'';
@@ -12676,6 +12692,12 @@ function tripRenderResultsScreen(){
     html+=`<div style="font-size:10px;color:var(--muted);margin-bottom:16px;">Ties broken by USGA countback: back 9 → back 6 → back 3 → last hole</div>`;
   }else{
     html+=`<div style="font-size:13px;color:var(--muted);margin-bottom:16px;">No competitive rounds completed yet.</div>`;
+  }
+  // ── Each finished day's 2-man winners, under the trip standings ─
+  const twoDays=tripTwoManDayWinners(t);
+  if(twoDays.length){
+    html+=`<div style="font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:1px;color:var(--g800);text-align:center;margin:4px 0 6px;">Daily 2-Man Winners</div>`;
+    html+=twoDays.map(d=>`<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--surf3);font-size:13px;"><span style="color:var(--muted);white-space:nowrap;">Day ${d.day} · ${d.game}</span><span style="flex:1;font-weight:600;">${d.winners.map(w=>esc(w.name)).join(' · ')}</span><span style="font-weight:700;color:var(--gold);white-space:nowrap;">${esc(d.winners[0].score)}</span></div>`).join('')+'<div style="height:16px;"></div>';
   }
 
   // ── Aggregate skins ───────────────────────────────────────────
@@ -14460,7 +14482,7 @@ function _leagueDoScoring(lg,s) {
         border:1.5px solid ${isActive?'var(--gold)':grpDone?'#27ae60':'var(--surf3)'};
         background:${isActive?'var(--gold)':grpDone?'#e8f8f0':'transparent'};
         color:${isActive?'#fff':grpDone?'#27ae60':'var(--muted)'};">
-      ${esc(grp.teetime||('G'+(gi+1)))}${grpDone?' ✓':''}
+      ${esc(chipTime(grp.teetime||('G'+(gi+1))))}${grpDone?' ✓':''}
     </button>`;
   }).join('');
 
@@ -14800,6 +14822,10 @@ function liveTripViews(t, r) {
   // The trip game is NET STROKES (BZ), shown as the app's leaderboard shows it:
   // a total, not a score against par - "+240" read as 240 over (2026-10-05).
   views.push({ id:'trip', label:'Trip', cols: tripBoardCols(r), rows: tripBoardRows(t, r) });
+  // Every finished day's 2-man winners, on a tab of their own.
+  const days = tripTwoManDayWinners(t);
+  if (days.length) views.push({ id:'twoman-days', label:'2-Man Days', cols: ['Day', 'Score'],
+    rows: days.flatMap(d => d.winners.map(w => ({ pos: '', name: w.name, primary: w.score, secondary: 'Day ' + d.day, vals: ['Day ' + d.day + ' · ' + d.game, w.score] }))) });
   return { title, views, course, groups };
 }
 /** A league night's board: tonight, and the season. */

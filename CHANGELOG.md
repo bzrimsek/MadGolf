@@ -2,6 +2,10 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.50  ·  2026-12-06 11:10 AM ET
+
+Daily 2-man winners show under the Trip Leaderboard on the app's Results screen - a line per finished day, its game and its winning team, ties all listed - and on the live page's new 2-Man Days tab; each day's full standings stay in its own card. The scoring screens' group chips read 9:20 rather than 9:20 AM (the card above the scores still says AM or PM), so five tee times and the two arrows fit on a phone without a chip sliding under an arrow. The trip simulator checks each day's winners against the cards worked out independently, their place on the Results screen, and the live tab once a day is saved.
+
 ## v0.91.49  ·  2026-12-06 10:54 AM ET
 
 The resume prompt offers three choices: Resume, Start over, and Not now. It says how many scores the round in progress holds. Start over asks once more, naming how many scores will go, and that it cannot be undone. It then clears the round, on the phones too when the round is live (the organizer clears the live round's scores, a new declared write door), and opens a blank card. If the phones' scores cannot be cleared, the app says so and will not take them back in as new. The trip Results screen shows each day's 2-man standings in that day's round card. The scorecard draws a heavier line between the two 2-man teams on each nine, in the app and on the phone page. The trip simulator starts a live round over after a reload, and checks the app's scores, the live round's scores and the blank card; it also checks every regular-round card on the 20-player trip carries the team line. On every scoring screen (trips, leagues and both outing screens) the row of tee-time chips stays on one line and slides sideways when it does not fit, between two small arrow buttons where Prev and Next took the room and pushed the chips onto two lines.
