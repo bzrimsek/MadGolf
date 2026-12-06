@@ -511,7 +511,7 @@ function renderScorecardGroup(ctx, gi, grp, opts) {
   const pfxA    = o.pfxA     || 'out_A_';
   const pfxB    = o.pfxB     || 'out_B_';
   const pfxT    = o.pfxT     || 'out_tot_';
-  const chLabelFn = o.chLabel || (pp => (pp.teeColor?`<span style="font-size:8px;color:var(--gold);font-weight:700;">${esc(pp.teeColor)}</span> `:'') + '<span style="color:var(--muted);font-weight:400;font-size:9px;">CH' + pp.courseHcp + '</span>');
+  const chLabelFn = o.chLabel || (pp => (pp.teeColor?`<span style="font-size:8px;color:var(--gold);font-weight:700;">${esc(pp.teeColor)}</span> `:'') + '<span style="color:var(--text);opacity:.75;font-weight:600;font-size:10px;">CH ' + pp.courseHcp + '</span>');
   const hcpRow  = o.hcpRow  || false;
 
   function playerRow(p, holes, secPfx) {
@@ -979,6 +979,22 @@ function tripTwoManRows(res, holes) {
       x.thru >= holes ? 'F' : !x.thru ? '—' : String(x.thru)]
   }));
 }
+function tripAbLabels(t) {
+  const players = tripPlayers(t), out = {};
+  if (((t.settings && t.settings.groupMethod) || 'abcd') === 'random') { players.forEach(p => { out[p.id] = ''; }); return out; }
+  const hi = p => (t.lockedHcps && t.lockedHcps[p.id] != null) ? t.lockedHcps[p.id] : (p.hcp || 0);
+  const sorted = [...players].sort((a, b) => hi(a) - hi(b)), half = Math.floor(sorted.length / 2);
+  sorted.forEach((p, i) => { out[p.id] = i < half ? 'A' : 'B'; });
+  return out;
+}
+function tripCardOrder(t, r, gi) {
+  const ids = (((r && r.groups) || [])[gi] || {}).playerIds || [];
+  const labels = tripAbLabels(t), ab = id => labels[id] === 'B' ? 1 : 0;
+  const ctx = r && r.twoMan && r.twoMan.game ? tripScoringCtx(t, r) : null;
+  const teams = ctx ? tripTwoManTeams(ctx, r).teams.filter(x => x.gi === gi) : [];
+  const team = id => { const k = teams.findIndex(x => x.pids.includes(id)); return k < 0 ? teams.length : k; };
+  return ids.slice().sort((a, b) => team(a) - team(b) || ab(a) - ab(b) || ids.indexOf(a) - ids.indexOf(b));
+}
 function tripScoringCtx(t,r){
   /* Trip's adapter onto the shared engine. It used to compute course
      handicaps itself, and the copy skipped the engine's nine-hole handling
@@ -1382,7 +1398,8 @@ function liveTripViews(t, r) {
   if (cw) {
     views.push(liveRoundView('round', r.label || 'Round', cw, true));
     if (r.twoMan && r.twoMan.game) views.push({ id:'twoman', label:'2-Man', cols: [r.twoMan.game === 'bestball' ? '+/−' : 'Pts', 'Thru'], rows: tripTwoManRows(tripTwoManResults(cw, r), cw.activeHoles.length) });
-    ({course, groups} = liveRoster(cw.course, cw.players, r.groups, cw));
+    // The phone's card lists each foursome as the app's does (tripCardOrder).
+    ({course, groups} = liveRoster(cw.course, cw.players, (r.groups || []).map((g, gi) => ({ ...g, playerIds: tripCardOrder(t, r, gi) })), cw));
   }
   // The trip game is NET STROKES (BZ), shown as the app's leaderboard shows it:
   // a total, not a score against par - "+240" read as 240 over (2026-10-05).

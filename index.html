@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.45  Build 2026-12-06 10:20 AM ET
+     Version : v0.91.47  Build 2026-12-06 10:36 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,8 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.47  2026-12-06  A trip scorecard lists its foursome by team: the first team's A then its B, then the second team's, when the round has a 2-man game; otherwise the A…
+// v0.91.46  2026-12-06  The course handicap under each name on a scorecard reads CH 12 rather than CH12, a little larger and darker - it sat in faint 9px grey; the same…
 // v0.91.45  2026-12-06  The BlueGolf import is gone: BlueGolf refused it for every course (HTTP 405, checked 2026-12-06), so it was a button that always failed.
 // v0.91.44  2026-12-06  Course import says when a course comes without hole handicaps.
 // v0.91.43  2026-12-06  A course with no hole handicaps no longer puts a stroke on every hole.
@@ -18,8 +20,6 @@ CHANGELOG
 // v0.91.40  2026-12-06  The pairing sheet says who the partners are.
 // v0.91.39  2026-12-06  An empty phone or email box on the Players screen now says "phone" or "email".
 // v0.91.38  2026-12-06  The save sent as the page is hidden now asks the browser to finish it after the page is gone (keepalive), so a reload, a closed tab or an app swiped…
-// v0.91.37  2026-12-06  Players' phones and emails are no longer wiped by a reload.
-// v0.91.36  2026-12-03  Trip pairings are planned together, so nobody plays with the same person twice (BZ: a 20-player, five-day trip, day 5 the championship).
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -1211,8 +1211,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.45';
-const BUILD_TIME = '2026-12-06 10:20 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.47';
+const BUILD_TIME = '2026-12-06 10:36 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -3469,7 +3469,7 @@ function renderScorecardGroup(ctx, gi, grp, opts) {
   const pfxA    = o.pfxA     || 'out_A_';
   const pfxB    = o.pfxB     || 'out_B_';
   const pfxT    = o.pfxT     || 'out_tot_';
-  const chLabelFn = o.chLabel || (pp => (pp.teeColor?`<span style="font-size:8px;color:var(--gold);font-weight:700;">${esc(pp.teeColor)}</span> `:'') + '<span style="color:var(--muted);font-weight:400;font-size:9px;">CH' + pp.courseHcp + '</span>');
+  const chLabelFn = o.chLabel || (pp => (pp.teeColor?`<span style="font-size:8px;color:var(--gold);font-weight:700;">${esc(pp.teeColor)}</span> `:'') + '<span style="color:var(--text);opacity:.75;font-weight:600;font-size:10px;">CH ' + pp.courseHcp + '</span>');
   const hcpRow  = o.hcpRow  || false;
 
   function playerRow(p, holes, secPfx) {
@@ -6417,7 +6417,7 @@ function renderTwoScrambleGame() {
     return `<div class="hole-grid" style="grid-template-columns:${cols};">
       <div class="hole-cell header" style="text-align:left;padding:2px 4px;line-height:1.2;">
         <div style="font-size:9px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</div>
-        <div style="font-size:8px;color:var(--muted);">CH${teamCH}</div>
+        <div style="font-size:8px;color:var(--muted);">CH ${teamCH}</div>
       </div>
       ${holes.map(h=>`<div class="hole-cell" style="padding:0;">
         <input type="text" inputmode="numeric" maxlength="1" value="${sc[h.num]!=null?sc[h.num]:''}"
@@ -8356,7 +8356,7 @@ function outingRenderGroupAssign(activeGame) {
       ${grpPlayers.map(p => `
         <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--surf3);">
           <span style="flex:1;font-size:13px;font-weight:600;">${badge(p)}${esc(p.name||'?')}</span>
-          <span style="font-size:11px;color:var(--muted);">CH${p.courseHcp??p.hcp??'—'}</span>
+          <span style="font-size:11px;color:var(--muted);">CH ${p.courseHcp??p.hcp??'—'}</span>
           <select onchange="outingMovePlayer('${p.id||p}',this.value,${gi},${isActive})"
             style="font-size:11px;font-family:'DM Sans',sans-serif;border:1px solid var(--surf3);border-radius:6px;padding:3px 5px;">
             <option value="">Move…</option>
@@ -8997,7 +8997,7 @@ function outingRenderResults(g, r) {
           <div style="font-family:'Bebas Neue',sans-serif;font-size:20px;color:${vsColor};">${vsStr}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${team.teamPlayers.map(p=>`<div style="font-size:11px;color:${isWinner?'rgba(255,255,255,.7)':'var(--muted)'};">${esc(firstWord(p.name))} CH${p.courseHcp||0}${isLN?'':' · '+p.totalPts+'pts'}</div>`).join('')}
+          ${team.teamPlayers.map(p=>`<div style="font-size:11px;color:${isWinner?'rgba(255,255,255,.7)':'var(--muted)'};">${esc(firstWord(p.name))} CH ${p.courseHcp||0}${isLN?'':' · '+p.totalPts+'pts'}</div>`).join('')}
         </div>
       </div>`;
     });
@@ -12015,6 +12015,17 @@ function tripGroupLine(t, r, gi, labels, short, html) {
   const g = tripGroupParts(t, r, gi, labels, short, html);
   return g.plain || g.teams.join(' vs ') + (g.rest ? ' · ' + g.rest : '');
 }
+/** The order a foursome's scorecard lists its players: by team, the A then
+ *  the B, team by team, when the round has a 2-man game; otherwise the A's
+ *  then the B's. Ties keep the group's own order. */
+function tripCardOrder(t, r, gi) {
+  const ids = (((r && r.groups) || [])[gi] || {}).playerIds || [];
+  const labels = tripAbLabels(t), ab = id => labels[id] === 'B' ? 1 : 0;
+  const ctx = r && r.twoMan && r.twoMan.game ? tripScoringCtx(t, r) : null;
+  const teams = ctx ? tripTwoManTeams(ctx, r).teams.filter(x => x.gi === gi) : [];
+  const team = id => { const k = teams.findIndex(x => x.pids.includes(id)); return k < 0 ? teams.length : k; };
+  return ids.slice().sort((a, b) => team(a) - team(b) || ab(a) - ab(b) || ids.indexOf(a) - ids.indexOf(b));
+}
 function tripItineraryBody(t){
   const days=tripDays(t);
   let msg='';
@@ -12424,7 +12435,7 @@ function tripRenderScoringScreen(){
     return `<button type="button" onclick="tripNavGroup(${idx});" style="padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;border:1.5px solid ${isAct?'var(--gold)':grpDone?'#27ae60':'var(--surf3)'};background:${isAct?'var(--gold)':grpDone?'#e8f8f0':'transparent'};color:${isAct?'#fff':grpDone?'#27ae60':'var(--muted)'};">${esc(grp.label||('G'+(gi+1)))}${grpDone?' ✓':''}</button>`;
   }).join('');
   const extra=active&&isScram?`Team CH ${scrambleTeamCH(active.players,ctx.course,ctx.is9,pcts)}`:'';
-  const cardsHtml=active?renderScorecardGroup(ctx,active.gi,active.grp,{pidAttr:'data-tpid',grpAttr:'data-tgrpkey',onInput:'tripOnScoreInput(this)',onTeam:'tripOnScoreInput(this)',pfxA:'rA_',pfxB:'rB_',pfxT:'tot_',extraInfo:extra}):'';
+  const cardsHtml=active?renderScorecardGroup(ctx,active.gi,{...active.grp,playerIds:tripCardOrder(t,r,active.gi)},{pidAttr:'data-tpid',grpAttr:'data-tgrpkey',onInput:'tripOnScoreInput(this)',onTeam:'tripOnScoreInput(this)',pfxA:'rA_',pfxB:'rB_',pfxT:'tot_',extraInfo:extra}):'';
   const prevBtn=activeIdx>0?`<button type="button" class="btn btn-sm btn-outline" style="padding:4px 10px;" onclick="tripNavGroup(${activeIdx-1});">← Prev</button>`:'';
   const nextBtn=activeIdx<totalGroups-1?`<button type="button" class="btn btn-sm btn-gold" style="padding:4px 10px;" onclick="tripNavGroup(${activeIdx+1});">Next →</button>`:'';
   const pillsRow=totalGroups>1?`<div style="padding:8px 12px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;"><div style="display:flex;gap:6px;flex-wrap:wrap;flex:1;">${groupPills}</div><div style="display:flex;gap:4px;flex-shrink:0;">${prevBtn}${nextBtn}</div></div>`:'';
@@ -14726,7 +14737,8 @@ function liveTripViews(t, r) {
   if (cw) {
     views.push(liveRoundView('round', r.label || 'Round', cw, true));
     if (r.twoMan && r.twoMan.game) views.push({ id:'twoman', label:'2-Man', cols: [r.twoMan.game === 'bestball' ? '+/−' : 'Pts', 'Thru'], rows: tripTwoManRows(tripTwoManResults(cw, r), cw.activeHoles.length) });
-    ({course, groups} = liveRoster(cw.course, cw.players, r.groups, cw));
+    // The phone's card lists each foursome as the app's does (tripCardOrder).
+    ({course, groups} = liveRoster(cw.course, cw.players, (r.groups || []).map((g, gi) => ({ ...g, playerIds: tripCardOrder(t, r, gi) })), cw));
   }
   // The trip game is NET STROKES (BZ), shown as the app's leaderboard shows it:
   // a total, not a score against par - "+240" read as 240 over (2026-10-05).

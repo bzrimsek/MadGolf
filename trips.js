@@ -865,6 +865,13 @@ async function main() {
     expect(mixed === 40, mixed + ' of 40 teams are one A and one B');
     expect((await tripNow(page)).days[Object.keys(t.days).sort()[4]].rounds[0].groups === undefined
       || !((await tripNow(page)).days[Object.keys(t.days).sort()[4]].rounds[0].groups || []).length, 'Plan all days set the championship groups');
+    // THE SCORECARD lists each foursome by team, the A then the B.
+    const orders = await page.evaluate(() => { const t = tripActive(); return Object.keys(t.days).sort().flatMap(d => t.days[d].rounds)
+      .filter(r => !r.championship).flatMap(r => r.groups.map((g, gi) => ({ order: tripCardOrder(t, r, gi),
+        teams: tripTwoManTeams(tripScoringCtx(t, r), r).teams.filter(x => x.gi === gi).map(x => x.pids) }))); });
+    const badOrder = orders.filter(o => o.order.map(id => T5A.has(id) ? 'A' : 'B').join('') !== 'ABAB'
+      || !o.teams.some(p => p.includes(o.order[0]) && p.includes(o.order[1])));
+    expect(!badOrder.length, badOrder.length + ' of ' + orders.length + ' cards not listed team by team, A then B: ' + JSON.stringify(badOrder[0]));
     // THE PAIRING SHEET says who the partners are, each with A/B and index:
     // on the round card by surname, in the schedule text by full name.
     const r1 = rs[0], g0 = r1.groups[0].playerIds;

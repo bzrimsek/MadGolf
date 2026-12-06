@@ -188,7 +188,7 @@ const {
   toArr, encodePhone, decodePhone, formatPhone, uid, stripPII,
   saveLeagueMsg, tripSetStrokeAllowance,
   bestShell, leaguePartnersSub, tripFmtBadge, tripPlanGroups, tripAbLabels,
-  piiRestore, phoneDigits, parseCsv, rosterImportPlan, tripPlayerTag, strokeIndexOk, renderScorecardGroup, courseIndexFrom,
+  piiRestore, phoneDigits, parseCsv, rosterImportPlan, tripPlayerTag, strokeIndexOk, renderScorecardGroup, courseIndexFrom, tripCardOrder,
   stripValidScore,
   normalizeState,
 } = sandbox;
@@ -6123,6 +6123,10 @@ smoke('leagueCurrentSession returns session', () => {
   expect('tag: a unique surname as written, plus index', tripPlayerTag(t, 'm1', L, true), 'McGhee (A +1.2)');
   expect('tag: full name for the schedule text', tripPlayerTag(t, 'm1', L, false), 'Paul McGhee (A +1.2)');
   expect('tag: no A/B on a random trip', tripPlayerTag(t, 'm1', {}, true), 'McGhee (+1.2)');
+  // The scorecard's order with no 2-man game: the A's, then the B's.
+  vmSetS('players', [{ id: 'x1', name: 'High One', hcp: 20 }, { id: 'x2', name: 'Low Two', hcp: 2 }, { id: 'x3', name: 'High Three', hcp: 25 }, { id: 'x4', name: 'Low Four', hcp: 4 }]);
+  const tr = { players: [{ id: 'x1' }, { id: 'x2' }, { id: 'x3' }, { id: 'x4' }], settings: { groupMethod: 'abcd' } };
+  expect('card order: A players first, then B', tripCardOrder(tr, { groups: [{ playerIds: ['x1', 'x2', 'x3', 'x4'] }] }, 0).join(), 'x2,x4,x1,x3');
 }
 
 // ── A course with no hole handicaps: no stroke on every hole, and the card says so ──
@@ -6144,6 +6148,7 @@ smoke('leagueCurrentSession returns session', () => {
   expect('scorecard: warns when the course has no hole handicaps', /no hole handicaps/.test(card), true);
   const ok = renderScorecardGroup({ ...ctx, activeHoles: good }, 0, { playerIds: ['k'], label: '9:20 AM' }, {});
   expect('scorecard: no warning on a complete card', /no hole handicaps/.test(ok), false);
+  expect('scorecard: course handicap reads "CH 12", with a space', /CH 12</.test(ok), true);
 }
 
 // ── Hole handicap backstop: fill 0s only from a matching, complete card ──────
@@ -7358,7 +7363,7 @@ smoke('leagueCurrentSession returns session', () => {
 {
   expect('trip: paged validGroups', html.includes('const validGroups=ctx.groups.map'), true);
   expect('trip: nav fn', html.includes('function tripNavGroup'), true);
-  expect('trip: active group only', html.includes('active?renderScorecardGroup(ctx,active.gi,active.grp'), true);
+  expect('trip: active group only', html.includes('active?renderScorecardGroup(ctx,active.gi,{...active.grp,playerIds:tripCardOrder(t,r,active.gi)}'), true);
   expect('trip: group pills nav', html.includes('onclick="tripNavGroup('), true);
   expect('trip: resets group on entry', html.includes('window._tripSelectedGroup = 0;'), true);
 }
