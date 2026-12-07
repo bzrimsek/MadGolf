@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.50  Build 2026-12-06 11:10 AM ET
+     Version : v0.91.51  Build 2026-12-07 04:59 PM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,7 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.51  2026-12-07  Two more trip emails, on the Send screen.
 // v0.91.50  2026-12-06  Daily 2-man winners show under the Trip Leaderboard on the app's Results screen - a line per finished day, its game and its winning team, ties all…
 // v0.91.49  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
 // v0.91.48  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
@@ -19,7 +20,6 @@ CHANGELOG
 // v0.91.44  2026-12-06  Course import says when a course comes without hole handicaps.
 // v0.91.43  2026-12-06  A course with no hole handicaps no longer puts a stroke on every hole.
 // v0.91.42  2026-12-06  The pairing sheet no longer wraps mid-line: each tee time sits in its own column with its foursome's two teams on a line each, the second under the…
-// v0.91.41  2026-12-06  The live board's 2-man rows call the shared surname function rather than holding a reference to it: pages.py copies to live.html only what it sees…
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -968,10 +968,16 @@ input:checked+.slider:before{transform:translateX(20px);}
 <div class="modal-overlay" id="scheduleModal" onclick="if(event.target===this)closeModal('scheduleModal')">
   <div class="modal" style="max-height:85vh;display:flex;flex-direction:column;">
     <h2 id="scheduleModal-title">Send Schedule</h2>
+    <div style="display:flex;gap:6px;margin-bottom:8px;">
+      <button type="button" class="holes-toggle active" id="sched-v-group" onclick="tripScheduleView('group')">By group</button>
+      <button type="button" class="holes-toggle" id="sched-v-player" onclick="tripScheduleView('player')">By player</button>
+      <button type="button" class="holes-toggle" id="sched-v-pro" onclick="tripScheduleView('pro')">Pro shop</button>
+    </div>
     <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Review and edit before sending.</p>
     <textarea id="scheduleModal-body" style="flex:1;min-height:220px;max-height:340px;padding:10px;border:1.5px solid var(--surf3);border-radius:8px;font-size:12px;font-family:'DM Sans',sans-serif;line-height:1.6;resize:vertical;"></textarea>
     <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
       <button class="btn btn-gold btn-full" onclick="tripSendEmail()">✉️ Send via Email</button>
+      <button class="btn btn-outline btn-full" id="sched-csv" style="display:none;" onclick="tripDownloadProShopCsv()">⬇ Golf Genius roster (CSV)</button>
       <button class="btn btn-outline btn-full" onclick="tripCopySchedule()">📋 Copy to Clipboard</button>
       <button class="btn btn-outline btn-full" onclick="closeModal('scheduleModal')">Cancel</button>
     </div>
@@ -1231,8 +1237,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.50';
-const BUILD_TIME = '2026-12-06 11:10 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.51';
+const BUILD_TIME = '2026-12-07 04:59 PM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -11954,7 +11960,7 @@ function tripPlanOnce(rounds, players, opts) {
 function tripAbLabels(t) {
   const players = tripPlayers(t), out = {};
   if (((t.settings && t.settings.groupMethod) || 'abcd') === 'random') { players.forEach(p => { out[p.id] = ''; }); return out; }
-  const hi = p => (t.lockedHcps && t.lockedHcps[p.id] != null) ? t.lockedHcps[p.id] : (p.hcp || 0);
+  const hi = p => tripHiOf(t, p.id) || 0;
   const sorted = [...players].sort((a, b) => hi(a) - hi(b)), half = Math.floor(sorted.length / 2);
   sorted.forEach((p, i) => { out[p.id] = i < half ? 'A' : 'B'; });
   return out;
@@ -12049,7 +12055,7 @@ function tripShuffleGroups(){
  *  trip) and his index - the locked one once locked. short gives the surname. */
 function tripPlayerTag(t, pid, labels, short) {
   const p = fsPlayerById(pid) || {};
-  const hi = (t.lockedHcps && t.lockedHcps[pid] != null) ? t.lockedHcps[pid] : p.hcp;
+  const hi = tripHiOf(t, pid);
   const ab = labels && labels[pid] ? labels[pid] + ' ' : '';
   let name = (p.name || '?').split(',')[0].trim();
   if (short) {
@@ -12124,18 +12130,112 @@ function tripItineraryBody(t){
   return msg;
 }
 
+/** A player's index as the trip uses it: the locked one once locked. */
+function tripHiOf(t, pid) {
+  if (t && t.lockedHcps && t.lockedHcps[pid] != null) return t.lockedHcps[pid];
+  const p = fsPlayerById(pid); return p ? p.hcp : null;
+}
+/** A player's name in two parts, as a roster import wants it. The surname is
+ *  surnameAsWritten's; the given name is everything else, whole. */
+function tripNameParts(pid) {
+  const n = ((fsPlayerById(pid) || {}).name || '').trim(), last = surnameAsWritten(pid);
+  const first = n.includes(',') ? (n.split(',')[1] || '').trim() : n.split(/\s+/).slice(0, -1).join(' ');
+  return { first, last };
+}
+/** The trip's rounds that are set, in date order: [{ d, di, r }]. */
+function tripRoundsInOrder(t) {
+  const out = [];
+  tripDays(t).forEach((d, di) => (((t.days && t.days[d]) || {}).rounds || []).forEach(r => out.push({ d, di, r })));
+  return out;
+}
+/** Who a player is out with in one group: his 2-man partner and the other
+ *  team when the round has the game, else everybody else in the group. */
+function tripMatesOf(t, r, gi, pid) {
+  const ids = ((r.groups || [])[gi] || {}).playerIds || [];
+  const ctx = r.twoMan && r.twoMan.game ? tripScoringCtx(t, r) : null;
+  const teams = ctx ? tripTwoManTeams(ctx, r).teams.filter(x => x.gi === gi) : [];
+  const mine = teams.find(x => x.pids.includes(pid));
+  if (!mine) return { partner: [], vs: [], with: ids.filter(id => id !== pid) };
+  return { partner: mine.pids.filter(id => id !== pid), vs: ids.filter(id => !mine.pids.includes(id)), with: [] };
+}
+/** The schedule BY PLAYER: every player, by surname, with his day, tee time,
+ *  course, partner and the pair he plays with. */
+function tripItineraryByPlayer(t) {
+  const labels = tripAbLabels(t), tag = pid => tripPlayerTag(t, pid, labels, true);
+  const day = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const rounds = tripRoundsInOrder(t);
+  const players = [...tripPlayers(t)].sort((a, b) => surnameAsWritten(a.id).localeCompare(surnameAsWritten(b.id)) || (a.name || '').localeCompare(b.name || ''));
+  return players.map(p => {
+    let s = tripPlayerTag(t, p.id, labels) + '\n';
+    rounds.forEach(({ d, r }) => {
+      const c = tripCourseById(t, r.courseId), gi = (r.groups || []).findIndex(g => (g.playerIds || []).includes(p.id));
+      s += `  ${day(d)} · `;
+      if (gi < 0) { s += `${c ? c.name : '?'} · ${r.championship ? 'groups set by standing' : 'not grouped yet'}\n`; return; }
+      const m = tripMatesOf(t, r, gi, p.id), tt = (r.teeTimes || [])[gi] || 'G' + (gi + 1);
+      s += `${tt} · ${c ? c.name : '?'} · ` + (m.partner.length ? `Partner ${m.partner.map(tag).join(' & ')} vs ${m.vs.map(tag).join(' & ')}` : `with ${m.with.map(tag).join(', ')}`) + '\n';
+    });
+    return s;
+  }).join('\n');
+}
+/** The schedule FOR A PRO SHOP: each round's tee times with every player's
+ *  full name, GHIN number and index, so it can be keyed into Golf Genius. */
+function tripProShopBody(t) {
+  let msg = '';
+  tripRoundsInOrder(t).forEach(({ d, r }) => {
+    const c = tripCourseById(t, r.courseId);
+    msg += `${new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} — ${c ? c.name : '?'}\n`;
+    if (!(r.groups || []).length) { msg += '  Groups not set yet\n\n'; return; }
+    r.groups.forEach((g, gi) => {
+      msg += `  ${(r.teeTimes || [])[gi] || 'Group ' + (gi + 1)}\n`;
+      tripCardOrder(t, r, gi).forEach(pid => {
+        const n = tripNameParts(pid), p = fsPlayerById(pid) || {};
+        msg += `    ${n.last}${n.first ? ', ' + n.first : ''} · GHIN ${p.ghin || '—'} · HI ${fmtHcp(tripHiOf(t, pid))}\n`;
+      });
+    });
+    msg += '\n';
+  });
+  return msg;
+}
+/** One CSV cell: quoted when it holds a comma, a quote or a line break. */
+function csvCell(v) { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+/** The trip roster as Golf Genius's roster upload takes it: one sheet, headings
+ *  in the first row, one golfer per row. Its importer matches First Name, Last
+ *  Name, Handicap Service ID and Handicap Index to its own attributes. */
+function tripProShopCsv(t) {
+  const rows = [['First Name', 'Last Name', 'Handicap Service ID', 'Handicap Index']];
+  [...tripPlayers(t)].map(p => ({ p, n: tripNameParts(p.id) }))
+    .sort((a, b) => a.n.last.localeCompare(b.n.last) || a.n.first.localeCompare(b.n.first))
+    .forEach(({ p, n }) => { const hi = tripHiOf(t, p.id); rows.push([n.first, n.last, p.ghin || '', hi == null || isNaN(hi) ? '' : fmtHcp(hi)]); });
+  return rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+function tripScheduleHead(t, what) {
+  return `${t.destination} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}${what ? ' · ' + what : ''}\n${'─'.repeat(40)}\n\n`;
+}
+/** The Send screen's three emails: by group, by player, and for the pro shop. */
+let _schedView = 'group';
+const SCHED_VIEWS = { group: 'Schedule', player: 'Schedule by player', pro: 'Pairings & GHIN' };
+function tripScheduleView(v) {
+  const t = tripActive(); if (!t) return;
+  _schedView = SCHED_VIEWS[v] ? v : 'group';
+  const body = _schedView === 'player' ? tripItineraryByPlayer(t) : _schedView === 'pro' ? tripProShopBody(t) : tripItineraryBody(t);
+  const titleEl = document.getElementById('scheduleModal-title'), bodyEl = document.getElementById('scheduleModal-body');
+  if (titleEl) titleEl.textContent = `${t.destination} ${SCHED_VIEWS[_schedView]}`;
+  if (bodyEl) bodyEl.value = tripScheduleHead(t, _schedView === 'group' ? '' : SCHED_VIEWS[_schedView]) + body;
+  Object.keys(SCHED_VIEWS).forEach(k => { const b = document.getElementById('sched-v-' + k); if (b) b.classList.toggle('active', k === _schedView); });
+  const csv = document.getElementById('sched-csv'); if (csv) csv.style.display = _schedView === 'pro' ? '' : 'none';
+}
 function tripSendSchedule(){
-  const t=tripActive();if(!t)return;
-  let msg=`${t.destination} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}\n`;
-  msg+=`${'─'.repeat(40)}\n\n`;
-  msg+=tripItineraryBody(t);
-
-  // Show preview modal
-  const titleEl=document.getElementById('scheduleModal-title');
-  const bodyEl=document.getElementById('scheduleModal-body');
-  if(titleEl) titleEl.textContent=`${t.destination} Schedule`;
-  if(bodyEl)  bodyEl.value=msg;
+  if(!tripActive())return;
+  tripScheduleView('group');
   openModal('scheduleModal');
+}
+/** The pro shop's roster file, downloaded to attach to the email. */
+function tripDownloadProShopCsv() {
+  const t = tripActive(); if (!t) return;
+  const blob = new Blob([tripProShopCsv(t)], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = (t.destination || 'trip').replace(/[^\w-]+/g, '-') + '-golf-genius-roster.csv'; a.click(); URL.revokeObjectURL(url);
+  toast('Roster saved — attach it to the email');
 }
 
 // ── PUBLISH ───────────────────────────────────────────────────
@@ -12200,8 +12300,9 @@ function tripSendEmail(){
   const bodyEl=document.getElementById('scheduleModal-body');
   const msg=(bodyEl&&bodyEl.value)||'';
   const players=tripPlayers(t);
-  const emails=players.filter(p=>p.email).map(p=>p.email);
-  const subject=encodeURIComponent(`${t.destination} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}`);
+  // The pro shop copy goes to the pro shop, whose address is not on the roster.
+  const emails=_schedView==='pro'?[]:players.filter(p=>p.email).map(p=>p.email);
+  const subject=encodeURIComponent(`${t.destination} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}${_schedView==='group'?'':' · '+SCHED_VIEWS[_schedView]}`);
   const body=encodeURIComponent(msg);
   const to=emails.join(',');
   if(!emails.length){

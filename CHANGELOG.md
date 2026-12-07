@@ -2,6 +2,10 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.51  ·  2026-12-07 04:59 PM ET
+
+Two more trip emails, on the Send screen. Send now opens with three choices at the top: By group (the schedule as before), By player and Pro shop. By player lists every player by surname, with each day's date, tee time, course, his 2-man partner and the pair he plays against (or the rest of his group when the round has no 2-man game). Pro shop lists each round's tee times with every player's full name, GHIN number and index, the locked index once handicaps are locked, so a pro shop can key the field into Golf Genius. Its email opens with no recipients, because the pro shop is not on the roster, and it adds a Golf Genius roster (CSV) button: one golfer per row under First Name, Last Name, Handicap Service ID and Handicap Index, which Golf Genius's roster upload matches to its own fields. Golf Genius has no pairings import, so the tee times travel in the email. A player with no GHIN reads as a dash in the email and an empty cell in the file. Which index the trip uses is now asked in one place, tripHiOf, which the pairing tag and the A/B split both read. The trip walk grades all three: every player's partner and opponents on every day against the planned teams, every player in the pro shop copy, and every CSV row against the app's own data.
+
 ## v0.91.50  ·  2026-12-06 11:10 AM ET
 
 Daily 2-man winners show under the Trip Leaderboard on the app's Results screen - a line per finished day, its game and its winning team, ties all listed - and on the live page's new 2-Man Days tab; each day's full standings stay in its own card. The scoring screens' group chips read 9:20 rather than 9:20 AM (the card above the scores still says AM or PM), so five tee times and the two arrows fit on a phone without a chip sliding under an arrow. The trip simulator checks each day's winners against the cards worked out independently, their place on the Results screen, and the live tab once a day is saved.

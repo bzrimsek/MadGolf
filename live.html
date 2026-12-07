@@ -996,7 +996,7 @@ function tripTwoManDayWinners(t) {
 function tripAbLabels(t) {
   const players = tripPlayers(t), out = {};
   if (((t.settings && t.settings.groupMethod) || 'abcd') === 'random') { players.forEach(p => { out[p.id] = ''; }); return out; }
-  const hi = p => (t.lockedHcps && t.lockedHcps[p.id] != null) ? t.lockedHcps[p.id] : (p.hcp || 0);
+  const hi = p => tripHiOf(t, p.id) || 0;
   const sorted = [...players].sort((a, b) => hi(a) - hi(b)), half = Math.floor(sorted.length / 2);
   sorted.forEach((p, i) => { out[p.id] = i < half ? 'A' : 'B'; });
   return out;
@@ -1013,6 +1013,10 @@ function tripCardTeamBreak(t, r, gi) {
   const ctx = r && r.twoMan && r.twoMan.game ? tripScoringCtx(t, r) : null;
   const teams = ctx ? tripTwoManTeams(ctx, r).teams.filter(x => x.gi === gi) : [];
   return teams.length === 2 ? teams[0].pids.length : 0;
+}
+function tripHiOf(t, pid) {
+  if (t && t.lockedHcps && t.lockedHcps[pid] != null) return t.lockedHcps[pid];
+  const p = fsPlayerById(pid); return p ? p.hcp : null;
 }
 function tripScoringCtx(t,r){
   /* Trip's adapter onto the shared engine. It used to compute course

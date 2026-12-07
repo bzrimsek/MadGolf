@@ -6894,6 +6894,44 @@ smoke('leagueCurrentSession returns session', () => {
   const multi = tripBuildPublishMsg('{dates} / {dates}');
   expect('tmpl: global replace', /\{dates\}/.test(multi), false);
 
+  // THE PRO SHOP COPY and its Golf Genius CSV: names split in two, GHIN and
+  // index per player, a missing GHIN an empty cell, quoting where needed.
+  const { tripNameParts, csvCell, tripProShopCsv, tripProShopBody, tripItineraryByPlayer } = sandbox;
+  vmSetS('players', [
+    { id:'p1', name:'Brian Zrimsek', hcp:12.1, ghin:'1234567' },
+    { id:'p2', name:'Rinicella, Dan Jr.', hcp:-1.5, ghin:'' },
+    { id:'p3', name:'Mary Ann van Dyke', hcp:8 },
+  ]);
+  expect('name: first last',      JSON.stringify(tripNameParts('p1')), JSON.stringify({ first:'Brian', last:'Zrimsek' }));
+  expect('name: last, first',     JSON.stringify(tripNameParts('p2')), JSON.stringify({ first:'Dan Jr.', last:'Rinicella' }));
+  expect('name: given name whole', tripNameParts('p3').first, 'Mary Ann van');
+  expect('csv: plain',            csvCell('Zrimsek'), 'Zrimsek');
+  expect('csv: comma quoted',     csvCell('a,b'), '"a,b"');
+  expect('csv: quote doubled',    csvCell('say "hi"'), '"say ""hi"""');
+  expect('csv: null empty',       csvCell(null), '');
+  vmSetS('events', [{ type:'trip', id:'t1', destination:'Hilton Head', startDate:'2026-02-20', endDate:'2026-02-20',
+    players:[{id:'p1'},{id:'p2'},{id:'p3'}], lockedHcps:{ p1: 11.0 },
+    days:{ '2026-02-20':{ rounds:[{ label:'R1', format:'stroke', courseId:'c1', teeTimes:['9:00 AM'], groups:[{ playerIds:['p1','p2','p3'] }] }]}} }]);
+  const csv = tripProShopCsv(sandbox.tripActive()).split('\r\n');
+  expect('csv: heading',          csv[0], 'First Name,Last Name,Handicap Service ID,Handicap Index');
+  expect('csv: by surname',       csv.slice(1, 4).map(r => r.split(',')[1]).join('|'), 'Dyke|Rinicella|Zrimsek');
+  expect('csv: locked index wins', csv.includes('Brian,Zrimsek,1234567,11.0'), true);
+  expect('csv: plus, no GHIN',    csv.includes('Dan Jr.,Rinicella,,+1.5'), true);
+  const pro = tripProShopBody(sandbox.tripActive());
+  expect('pro: tee time',         pro.includes('  9:00 AM\n'), true);
+  expect('pro: player line',      pro.includes('Zrimsek, Brian · GHIN 1234567 · HI 11.0'), true);
+  expect('pro: missing GHIN',     pro.includes('Rinicella, Dan Jr. · GHIN — · HI +1.5'), true);
+  const byP = tripItineraryByPlayer(sandbox.tripActive());
+  expect('by player: no game → with', byP.includes('9:00 AM · Harbour Town · with '), true);
+  expect('by player: surname order', byP.indexOf('Mary Ann') < byP.indexOf('Rinicella') && byP.indexOf('Rinicella') < byP.indexOf('Brian Zrimsek'), true);
+  vmSetS('players', [
+    { id:'p1', name:'Brian', phone:'', email:'bz@x.com' },
+    { id:'p2', name:'Al',    phone:'', email:'' },
+  ]);
+  vmSetS('events', [{ type:'trip', id:'t1', destination:'Hilton Head', startDate:'2026-02-20', endDate:'2026-02-20',
+    players:[{id:'p1',manager:true},{id:'p2'}],
+    days:{ '2026-02-20':{ rounds:[{ label:'R1', format:'stableford', courseId:'c1', teeTimes:['9:00 AM'], groups:[{ playerIds:['p1','p2'] }] }]}} }]);
+
   // no active trip → empty string
   vmSetS('activeTripId', null);
   expect('no trip: empty', tripBuildPublishMsg('x'), '');

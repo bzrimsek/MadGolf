@@ -903,6 +903,70 @@ async function main() {
     expect(!repeatPairs(regular(t)).length, 'A/B re-plan repeated a pair');
     return 'random 0 repeats, A/B 0 repeats';
   });
+  await step(ctx, 'Trip 5: Send screen - by group, by player, and the pro shop copy with GHIN and its Golf Genius CSV', async () => {
+    // GHIN numbers on all but the last player, who must read as missing.
+    await page.evaluate(() => { S.players.forEach((p, i) => { p.ghin = i < 19 ? String(9000001 + i) : ''; }); });
+    await page.evaluate(() => tripSendSchedule()); await pause(page, 200);
+    const box = () => page.locator('#scheduleModal-body').inputValue();
+    const csvShown = () => page.locator('#sched-csv').isVisible();
+    expect(!(await csvShown()), 'the CSV button shows on the by-group email');
+    // BY PLAYER: every player once, and on every regular day his own partner and the pair he plays.
+    await tap(page, '#sched-v-player'); await pause(page, 150);
+    const byP = await box();
+    const t = await tripNow(page), rs = regular(t);
+    // k: where the round sits in the schedule, which is the line it gets - a
+    // tee time alone repeats from day to day.
+    const truth = await page.evaluate(() => { const t = tripActive(); return Object.keys(t.days).sort().flatMap(d => t.days[d].rounds)
+      .map((r, k) => ({ r, k })).filter(x => !x.r.championship).map(({ r, k }) => ({ k, tees: r.teeTimes || [], groups: r.groups.map(g => g.playerIds),
+        teams: tripTwoManTeams(tripScoringCtx(t, r), r).teams.map(x => x.pids) })); });
+    const sur = id => PLAYERS.find(p => p.id === id).name.split(' ').slice(-1)[0];
+    const blocks = byP.split(/\n\n+/).slice(1);
+    expect(blocks.length === 20, blocks.length + ' player blocks, wanted 20');
+    const bad = [];
+    PLAYERS.forEach(p => {
+      const b = blocks.find(x => x.split('\n')[0].startsWith(p.name + ' ('));
+      if (!b) return bad.push(p.name + ': no block');
+      const lines = b.split('\n').slice(1);
+      truth.forEach((r, d) => {
+        const gi = r.groups.findIndex(g => g.includes(p.id)), team = r.teams.find(x => x.includes(p.id));
+        const partner = team.find(id => id !== p.id), vs = r.groups[gi].filter(id => !team.includes(id));
+        const l = lines[r.k] || '';
+        if (!l.includes(' ' + r.tees[gi] + ' · ')) return bad.push(p.name + ' day ' + (d + 1) + ' tee time: ' + l.trim());
+        const want = 'Partner ' + sur(partner) + ' (';
+        if (!l.includes(want) || !vs.every(id => l.split(' vs ')[1] && l.split(' vs ')[1].includes(sur(id) + ' ('))) bad.push(p.name + ' day ' + (d + 1) + ': ' + l.trim());
+      });
+    });
+    expect(!bad.length, bad.length + ' wrong by-player lines, e.g. ' + bad[0]);
+    expect(!(await csvShown()), 'the CSV button shows on the by-player email');
+    // PRO SHOP: every round, every tee time, every player as "Last, First · GHIN n · HI x".
+    await tap(page, '#sched-v-pro'); await pause(page, 150);
+    const pro = await box();
+    expect(await csvShown(), 'the pro shop email has no CSV button');
+    const proBad = [];
+    rs.forEach((r, d) => r.groups.forEach((g, gi) => g.playerIds.forEach(id => {
+      const p = PLAYERS.find(x => x.id === id), [f, l] = [p.name.split(' ')[0], sur(id)], i = +id.slice(1) - 1;
+      const want = l + ', ' + f + ' · GHIN ' + (i < 19 ? 9000001 + i : '—') + ' · HI ';
+      if (!pro.includes(want)) proBad.push('day ' + (d + 1) + ' ' + want);
+    })));
+    const tees = rs.flatMap(r => r.teeTimes || []).filter(Boolean);
+    expect(!proBad.length, proBad.length + ' players missing from the pro shop copy, e.g. ' + proBad[0]);
+    expect(tees.every(tt => pro.includes('  ' + tt + '\n')), 'a tee time is missing from the pro shop copy');
+    // THE CSV: Golf Genius's roster upload, one row per golfer, headings first.
+    const csv = await page.evaluate(() => tripProShopCsv(tripActive()));
+    const rows = csv.trim().split('\r\n');
+    expect(rows[0] === 'First Name,Last Name,Handicap Service ID,Handicap Index', 'CSV heading row: ' + rows[0]);
+    expect(rows.length === 21, (rows.length - 1) + ' golfers in the CSV, wanted 20');
+    // The index is the trip's (locked once locked), read off the app's own data.
+    const appHi = Object.fromEntries(await page.evaluate(() => S.players.map(p => [p.id, p.hcp])));
+    const hiTxt = id => { const v = (t.lockedHcps && t.lockedHcps[id] != null) ? t.lockedHcps[id] : appHi[id]; return v < 0 ? '+' + Math.abs(v).toFixed(1) : v.toFixed(1); };
+    const csvBad = PLAYERS.filter((p, i) => !rows.includes([p.name.split(' ')[0], sur(p.id), i < 19 ? 9000001 + i : '', hiTxt(p.id)].join(',')));
+    expect(!csvBad.length, csvBad.length + ' golfers wrong in the CSV, e.g. ' + (csvBad[0] && rows.find(r => r.includes(',' + sur(csvBad[0].id) + ','))));
+    // Back to by group, which is what Send opens on.
+    await tap(page, '#sched-v-group'); await pause(page, 150);
+    expect(!(await csvShown()) && (await box()).includes(' vs '), 'by group did not come back');
+    await page.evaluate(() => { closeModal('scheduleModal'); S.players.forEach(p => { p.ghin = ''; }); });
+    return '20 player blocks x ' + truth.length + ' days graded; pro shop ' + rs.length + ' rounds; CSV ' + (rows.length - 1) + ' rows';
+  });
   await step(ctx, 'Trip 5: day 1 played, then the rest re-planned around it - still nobody twice', async () => {
     await scoreRound(page, 0, 0, 51); await saveRound(page);
     const before = JSON.stringify(regular(await tripNow(page))[0].groups);
