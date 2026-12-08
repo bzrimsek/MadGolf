@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.51  Build 2026-12-07 04:59 PM ET
+     Version : v0.91.54  Build 2026-12-08 08:42 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,9 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.54  2026-12-08  The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is…
+// v0.91.53  2026-12-08  The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is…
+// v0.91.52  2026-12-08  The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is…
 // v0.91.51  2026-12-07  Two more trip emails, on the Send screen.
 // v0.91.50  2026-12-06  Daily 2-man winners show under the Trip Leaderboard on the app's Results screen - a line per finished day, its game and its winning team, ties all…
 // v0.91.49  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
@@ -17,9 +20,6 @@ CHANGELOG
 // v0.91.47  2026-12-06  A trip scorecard lists its foursome by team: the first team's A then its B, then the second team's, when the round has a 2-man game; otherwise the A…
 // v0.91.46  2026-12-06  The course handicap under each name on a scorecard reads CH 12 rather than CH12, a little larger and darker - it sat in faint 9px grey; the same…
 // v0.91.45  2026-12-06  The BlueGolf import is gone: BlueGolf refused it for every course (HTTP 405, checked 2026-12-06), so it was a button that always failed.
-// v0.91.44  2026-12-06  Course import says when a course comes without hole handicaps.
-// v0.91.43  2026-12-06  A course with no hole handicaps no longer puts a stroke on every hole.
-// v0.91.42  2026-12-06  The pairing sheet no longer wraps mid-line: each tee time sits in its own column with its foursome's two teams on a line each, the second under the…
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -99,6 +99,9 @@ window.DEV_UID = 'QTKjcW0ArKPae2Y0uGicSKhwjnr1';
 /* ── Holes toggle buttons ────────────────────────────────────── */
 .holes-toggle{padding:8px 14px;border-radius:8px;border:1.5px solid var(--surf3);background:var(--surf2);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;transition:all .15s;user-select:none;-webkit-user-select:none;touch-action:manipulation;}
 .holes-toggle.active{background:var(--g800);color:var(--gold);border-color:var(--g800);}
+/* The Send screen's printed grid: only #printArea prints while body is .printing. */
+#printArea{display:none;}
+@media print{body.printing{background:#fff!important;}body.printing>*:not(#printArea){display:none!important;}body.printing #printArea{display:block;}}
 /* ── Course modal tab bar ────────────────────────────────────── */
 .course-tab-btn{flex:1;padding:8px;border:none;background:none;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;}
 .course-tab-btn.active{color:var(--gold);border-bottom-color:var(--gold);}
@@ -973,12 +976,13 @@ input:checked+.slider:before{transform:translateX(20px);}
       <button type="button" class="holes-toggle" id="sched-v-player" onclick="tripScheduleView('player')">By player</button>
       <button type="button" class="holes-toggle" id="sched-v-pro" onclick="tripScheduleView('pro')">Pro shop</button>
     </div>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Review and edit before sending.</p>
-    <textarea id="scheduleModal-body" style="flex:1;min-height:220px;max-height:340px;padding:10px;border:1.5px solid var(--surf3);border-radius:8px;font-size:12px;font-family:'DM Sans',sans-serif;line-height:1.6;resize:vertical;"></textarea>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Tap a cell to edit. Email copies this table: paste it into the message.</p>
+    <div id="scheduleModal-grid" contenteditable="true" style="flex:1;min-height:220px;max-height:340px;overflow:auto;padding:10px;border:1.5px solid var(--surf3);border-radius:8px;background:#fff;"></div>
     <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
-      <button class="btn btn-gold btn-full" onclick="tripSendEmail()">✉️ Send via Email</button>
+      <button class="btn btn-gold btn-full" onclick="tripSendEmail()">✉️ Email (copies the table)</button>
+      <button class="btn btn-outline btn-full" onclick="tripTextSchedule()">📱 Text (quick message)</button>
+      <button class="btn btn-outline btn-full" onclick="tripPrintSchedule()">🖨 Print / PDF</button>
       <button class="btn btn-outline btn-full" id="sched-csv" style="display:none;" onclick="tripDownloadProShopCsv()">⬇ Golf Genius roster (CSV)</button>
-      <button class="btn btn-outline btn-full" onclick="tripCopySchedule()">📋 Copy to Clipboard</button>
       <button class="btn btn-outline btn-full" onclick="closeModal('scheduleModal')">Cancel</button>
     </div>
   </div>
@@ -1237,8 +1241,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.51';
-const BUILD_TIME = '2026-12-07 04:59 PM ET';  // written by bump.py
+const APP_VERSION = '0.91.54';
+const BUILD_TIME = '2026-12-08 08:42 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -12158,14 +12162,16 @@ function tripMatesOf(t, r, gi, pid) {
   if (!mine) return { partner: [], vs: [], with: ids.filter(id => id !== pid) };
   return { partner: mine.pids.filter(id => id !== pid), vs: ids.filter(id => !mine.pids.includes(id)), with: [] };
 }
+/** The trip's players in surname order, full name breaking a tie. */
+function tripPlayersBySurname(t) {
+  return [...tripPlayers(t)].sort((a, b) => surnameAsWritten(a.id).localeCompare(surnameAsWritten(b.id)) || (a.name || '').localeCompare(b.name || ''));
+}
 /** The schedule BY PLAYER: every player, by surname, with his day, tee time,
  *  course, partner and the pair he plays with. */
 function tripItineraryByPlayer(t) {
-  const labels = tripAbLabels(t), tag = pid => tripPlayerTag(t, pid, labels, true);
-  const day = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const labels = tripAbLabels(t), tag = pid => tripPlayerTag(t, pid, labels, true), day = tripGridDay;
   const rounds = tripRoundsInOrder(t);
-  const players = [...tripPlayers(t)].sort((a, b) => surnameAsWritten(a.id).localeCompare(surnameAsWritten(b.id)) || (a.name || '').localeCompare(b.name || ''));
-  return players.map(p => {
+  return tripPlayersBySurname(t).map(p => {
     let s = tripPlayerTag(t, p.id, labels) + '\n';
     rounds.forEach(({ d, r }) => {
       const c = tripCourseById(t, r.courseId), gi = (r.groups || []).findIndex(g => (g.playerIds || []).includes(p.id));
@@ -12208,19 +12214,104 @@ function tripProShopCsv(t) {
     .forEach(({ p, n }) => { const hi = tripHiOf(t, p.id); rows.push([n.first, n.last, p.ghin || '', hi == null || isNaN(hi) ? '' : fmtHcp(hi)]); });
   return rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
-function tripScheduleHead(t, what) {
-  return `${t.destination} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}${what ? ' · ' + what : ''}\n${'─'.repeat(40)}\n\n`;
+/** Text made safe inside HTML. esc() is for names typed into fields: it drops
+ *  "&" and cuts at 100 characters, which a schedule cannot afford. */
+function htmlText(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/** A date as the grids print it: "Wed, Feb 17". */
+function tripGridDay(d) { return new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
+/** BY GROUP as grids: a table a round, a row a foursome, its two teams side by
+ *  side when the round plays the 2-man game. */
+function tripGridByGroup(t) {
+  const labels = tripAbLabels(t);
+  return tripRoundsInOrder(t).map(({ d, r }) => {
+    const c = tripCourseById(t, r.courseId), fmt = tripFmtLabel(r.format);
+    const parts = (r.groups || []).map((g, gi) => tripGroupParts(t, r, gi, labels, true));
+    const two = parts.some(p => p.teams.length), cols = two ? ['Tee', 'Team 1', 'Team 2'] : ['Tee', 'Players'];
+    const rows = parts.map((p, gi) => ({ c: [(r.teeTimes || [])[gi] || 'G' + (gi + 1)]
+      .concat(two ? [p.teams[0] || p.plain, [p.teams[1], p.rest].filter(Boolean).join(' · ')] : [p.plain]) }));
+    const none = { c: ['', { t: r.championship ? 'Groups set by standing' : 'Groups not set yet', span: cols.length - 1 }] };
+    return { head: `${tripGridDay(d)} — ${c ? c.name : '?'}`, sub: r.label && r.label !== fmt ? r.label + ' · ' + fmt : fmt, cols, rows: rows.length ? rows : [none] };
+  });
 }
-/** The Send screen's three emails: by group, by player, and for the pro shop. */
+/** BY PLAYER as grids: a small table a player, a row a round - the day, tee
+ *  time and course stacked in one cell so three columns fit a phone, then his
+ *  partner and the pair he plays a line each, or everybody he plays with. */
+function tripGridByPlayer(t) {
+  const labels = tripAbLabels(t), tag = pid => tripPlayerTag(t, pid, labels, true), rounds = tripRoundsInOrder(t);
+  const game = rounds.some(({ r }) => r.twoMan && r.twoMan.game);
+  const cols = ['When'].concat(game ? ['Partner', 'Opponents'] : ['Playing with']), w = cols.length - 1;
+  return tripPlayersBySurname(t).map(p => ({ head: tripPlayerTag(t, p.id, labels), cols, rows: rounds.map(({ d, r }) => {
+    const c = tripCourseById(t, r.courseId), cn = c ? c.name : '?', gi = (r.groups || []).findIndex(g => (g.playerIds || []).includes(p.id));
+    if (gi < 0) return { c: [[tripGridDay(d), cn], { t: r.championship ? 'Groups set by standing' : 'Not grouped yet', span: w }] };
+    const m = tripMatesOf(t, r, gi, p.id), tt = (r.teeTimes || [])[gi] || 'G' + (gi + 1);
+    return { c: [[tripGridDay(d), tt, cn]].concat(m.partner.length ? [m.partner.map(tag), m.vs.map(tag)] : [{ t: m.with.map(tag), span: w }]) };
+  }) }));
+}
+/** FOR THE PRO SHOP as grids: a table a round, a row a golfer in scorecard
+ *  order, the tee time on the first of each group and a rule above it. */
+function tripGridProShop(t) {
+  const cols = ['Tee', 'Last name', 'First name', 'GHIN', 'HI'];
+  return tripRoundsInOrder(t).map(({ d, r }) => {
+    const c = tripCourseById(t, r.courseId);
+    const rows = (r.groups || []).flatMap((g, gi) => tripCardOrder(t, r, gi).map((pid, k) => {
+      const n = tripNameParts(pid), p = fsPlayerById(pid) || {};
+      return { rule: gi > 0 && k === 0, c: [k ? '' : (r.teeTimes || [])[gi] || 'Group ' + (gi + 1), n.last, n.first, p.ghin || '—', fmtHcp(tripHiOf(t, pid))] };
+    }));
+    return { head: `${tripGridDay(d)} — ${c ? c.name : '?'}`, cols, rows: rows.length ? rows : [{ c: [{ t: 'Groups not set yet', span: cols.length }] }] };
+  });
+}
+/** The Send screen's three views as grids: { head, sub, cols, rows }, a row
+ *  being { c: cells, rule }, a cell text, a list of lines, or { t, span }. The screen, the email
+ *  paste and the printed page all draw these. */
+function tripScheduleGrid(t, view) {
+  return view === 'player' ? tripGridByPlayer(t) : view === 'pro' ? tripGridProShop(t) : tripGridByGroup(t);
+}
+/** Inline styles, because a pasted email keeps no stylesheet. */
+const GRID_STYLE = {
+  wrap: 'font-family:Arial,Helvetica,sans-serif;color:#222;background:#fff;',
+  title: 'margin:0 0 6px;font-size:18px;color:#1f4d2e;',
+  block: 'page-break-inside:avoid;break-inside:avoid;margin:0 0 14px;',
+  head: 'margin:10px 0 2px;font-size:15px;color:#1f4d2e;',
+  sub: 'font-size:12px;color:#666;margin:0 0 4px;',
+  table: 'border-collapse:collapse;font-size:13px;',
+  th: 'text-align:left;padding:4px 10px 4px 0;border-bottom:2px solid #1f4d2e;font-size:12px;color:#1f4d2e;white-space:nowrap;',
+  td: 'padding:4px 10px 4px 0;border-bottom:1px solid #ddd;vertical-align:top;',
+  rule: 'border-top:2px solid #999;',
+};
+/** The grids as one HTML block: a title, then a heading and table a block.
+ *  A short cell (a date, a tee time, a GHIN) never breaks, and nor does a
+ *  player's tag - "Ortiz (A 7.7)" - so a narrow screen breaks only between
+ *  players. */
+function tripGridHtml(title, blocks) {
+  const s = GRID_STYLE, keep = h => h.replace(/([^\s,&;·][^,&;·]*?\([^)]*\))/g, '<span style="white-space:nowrap;">$1</span>');
+  const cell = (x, tag, st) => { const o = x && typeof x === 'object' && !Array.isArray(x) ? x : { t: x };
+    const lines = (Array.isArray(o.t) ? o.t : [o.t]).map(l => String(l == null ? '' : l));
+    return `<${tag}${o.span > 1 ? ` colspan="${o.span}"` : ''} style="${st}${lines.every(l => l.length <= 12) ? 'white-space:nowrap;' : ''}">${lines.map(l => keep(htmlText(l))).join('<br>')}</${tag}>`; };
+  return `<div style="${s.wrap}"><h2 style="${s.title}">${htmlText(title)}</h2>` + blocks.map(b => `<div style="${s.block}"><h3 style="${s.head}">${htmlText(b.head)}</h3>`
+    + (b.sub ? `<div style="${s.sub}">${htmlText(b.sub)}</div>` : '')
+    + `<table style="${s.table}"><thead><tr>${b.cols.map(x => cell(x, 'th', s.th)).join('')}</tr></thead><tbody>`
+    + b.rows.map(r => `<tr>${r.c.map(x => cell(x, 'td', s.td + (r.rule ? s.rule : ''))).join('')}</tr>`).join('') + '</tbody></table></div>').join('') + '</div>';
+}
+/** The Send screen's three views: by group, by player, and for the pro shop. */
 let _schedView = 'group';
 const SCHED_VIEWS = { group: 'Schedule', player: 'Schedule by player', pro: 'Pairings & GHIN' };
+/** One view's title line, which is also the email's subject. */
+function tripScheduleTitle(t, view) {
+  return `${t.destination} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}${view === 'group' ? '' : ' · ' + SCHED_VIEWS[view]}`;
+}
+/** One view as plain text, for a text message. */
+function tripScheduleText(t, view) {
+  const body = view === 'player' ? tripItineraryByPlayer(t) : view === 'pro' ? tripProShopBody(t) : tripItineraryBody(t);
+  return `${tripScheduleTitle(t, view)}\n${'─'.repeat(40)}\n\n${body}`;
+}
+/** One view as grids, for the email paste and the printed page. */
+function tripScheduleHtml(t, view) { return tripGridHtml(tripScheduleTitle(t, view), tripScheduleGrid(t, view)); }
 function tripScheduleView(v) {
   const t = tripActive(); if (!t) return;
   _schedView = SCHED_VIEWS[v] ? v : 'group';
-  const body = _schedView === 'player' ? tripItineraryByPlayer(t) : _schedView === 'pro' ? tripProShopBody(t) : tripItineraryBody(t);
-  const titleEl = document.getElementById('scheduleModal-title'), bodyEl = document.getElementById('scheduleModal-body');
+  const titleEl = document.getElementById('scheduleModal-title'), gridEl = document.getElementById('scheduleModal-grid');
   if (titleEl) titleEl.textContent = `${t.destination} ${SCHED_VIEWS[_schedView]}`;
-  if (bodyEl) bodyEl.value = tripScheduleHead(t, _schedView === 'group' ? '' : SCHED_VIEWS[_schedView]) + body;
+  if (gridEl) gridEl.innerHTML = tripScheduleHtml(t, _schedView);
   Object.keys(SCHED_VIEWS).forEach(k => { const b = document.getElementById('sched-v-' + k); if (b) b.classList.toggle('active', k === _schedView); });
   const csv = document.getElementById('sched-csv'); if (csv) csv.style.display = _schedView === 'pro' ? '' : 'none';
 }
@@ -12274,7 +12365,7 @@ function tripDoPublish(){
   tripSavePublishMsg(tmpl);
   const msg=tripBuildPublishMsg(tmpl);
   const players=tripPlayers(t);
-  const phones=players.filter(p=>p.phone).map(p=>decodePhone(p.phone).replace(/\D/g,'')).filter(Boolean);
+  const phones=tripRosterPhones(t);
   const emails=players.filter(p=>p.email).map(p=>(p.email||'').trim()).filter(Boolean);
   const dest=t.destination||'Golf Trip';
   const subject=encodeURIComponent(`${dest} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}`);
@@ -12295,40 +12386,61 @@ function tripDoPublish(){
   closeModal('tripPublishModal');
 }
 
-function tripSendEmail(){
-  const t=tripActive();if(!t)return;
-  const bodyEl=document.getElementById('scheduleModal-body');
-  const msg=(bodyEl&&bodyEl.value)||'';
-  const players=tripPlayers(t);
-  // The pro shop copy goes to the pro shop, whose address is not on the roster.
-  const emails=_schedView==='pro'?[]:players.filter(p=>p.email).map(p=>p.email);
-  const subject=encodeURIComponent(`${t.destination} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}${_schedView==='group'?'':' · '+SCHED_VIEWS[_schedView]}`);
-  const body=encodeURIComponent(msg);
-  const to=emails.join(',');
-  if(!emails.length){
-    // No emails — still open mailto with empty To so they can fill it in
-    window.location.href=`mailto:?subject=${subject}&body=${body}`;
-  } else {
-    window.location.href=`mailto:${to}?subject=${subject}&body=${body}`;
-  }
+/** The roster's phone numbers, digits only. */
+function tripRosterPhones(t) { return tripPlayers(t).filter(p => p.phone).map(p => decodePhone(p.phone).replace(/\D/g, '')).filter(Boolean); }
+/** The schedule's three ways out. A TEXT is the quick plain message. An EMAIL
+ *  is the grid: copied as a table, then the mail app opens with the roster and
+ *  subject filled for it to be pasted in - a mail link carries plain text only,
+ *  and text lined up with spaces comes out ragged in a mail app's font. PRINT
+ *  is the same grid on paper or as a PDF. The pro shop copy goes to nobody on
+ *  the roster: the pro shop's number and address are not on it. */
+function tripTextSchedule() {
+  const t = tripActive(); if (!t) return;
+  const phones = _schedView === 'pro' ? [] : tripRosterPhones(t);
+  window.location.href = 'sms:' + phones.join(';') + '?body=' + encodeURIComponent(tripScheduleText(t, _schedView));
   closeModal('scheduleModal');
 }
-
-function tripCopySchedule(){
-  const bodyEl=document.getElementById('scheduleModal-body');
-  const msg=(bodyEl&&bodyEl.value)||'';
-  if(navigator.clipboard){
-    navigator.clipboard.writeText(msg).then(()=>toast('Copied ✓')).catch(()=>_tripCopyFallback(msg));
-  } else {
-    _tripCopyFallback(msg);
-  }
+function tripSendEmail() {
+  const t = tripActive(); if (!t) return;
+  const gridEl = document.getElementById('scheduleModal-grid');
+  const html = gridEl ? gridEl.innerHTML : tripScheduleHtml(t, _schedView);
+  const emails = _schedView === 'pro' ? [] : tripPlayers(t).map(p => (p.email || '').trim()).filter(Boolean);
+  const subject = encodeURIComponent(tripScheduleTitle(t, _schedView));
+  tripCopyRich(html, tripScheduleText(t, _schedView)).then(ok => {
+    toast(ok ? 'Table copied — paste it into the email' : 'Copy failed — use Print / PDF and attach it', 4000);
+    window.location.href = `mailto:${emails.join(',')}?subject=${subject}`;
+    closeModal('scheduleModal');
+  });
 }
-function _tripCopyFallback(text){
-  const ta=document.createElement('textarea');
-  ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
-  document.body.appendChild(ta);ta.select();
-  try{document.execCommand('copy');toast('Copied ✓');}catch(e){toast('Copy failed — select and copy manually');}
-  document.body.removeChild(ta);
+/** Puts a table on the clipboard as a table, with plain text beside it for
+ *  apps that take only text. Answers whether it landed. */
+function tripCopyRich(html, text) {
+  try {
+    if (navigator.clipboard && window.ClipboardItem) return navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })])
+      .then(() => true, () => tripCopyRichBySelection(html));
+  } catch (e) { /* no rich clipboard here: select and copy instead */ }
+  return Promise.resolve(tripCopyRichBySelection(html));
+}
+/** The older road to a rich copy: draw it off screen, select it, copy. */
+function tripCopyRichBySelection(html) {
+  const d = document.createElement('div'); d.innerHTML = html; d.style.cssText = 'position:fixed;left:-9999px;top:0;';
+  document.body.appendChild(d);
+  const sel = window.getSelection(), rg = document.createRange(); rg.selectNodeContents(d); sel.removeAllRanges(); sel.addRange(rg);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  sel.removeAllRanges(); d.remove(); return ok;
+}
+/** Prints the grid on screen, edits and all: everything else on the page is
+ *  hidden for the print by the .printing rule. */
+function tripPrintSchedule() {
+  const gridEl = document.getElementById('scheduleModal-grid'); if (!gridEl) return;
+  let area = document.getElementById('printArea');
+  if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.appendChild(area); }
+  area.innerHTML = gridEl.innerHTML;
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
 }
 
 // ── Scoring engine ────────────────────────────────────────────

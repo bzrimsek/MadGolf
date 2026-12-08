@@ -6924,6 +6924,38 @@ smoke('leagueCurrentSession returns session', () => {
   const byP = tripItineraryByPlayer(sandbox.tripActive());
   expect('by player: no game → with', byP.includes('9:00 AM · Harbour Town · with '), true);
   expect('by player: surname order', byP.indexOf('Mary Ann') < byP.indexOf('Rinicella') && byP.indexOf('Rinicella') < byP.indexOf('Brian Zrimsek'), true);
+  // THE GRIDS: the three views as tables, for the email paste and the print.
+  const { tripScheduleGrid, tripGridHtml, htmlText, tripScheduleTitle } = sandbox;
+  const ht = sandbox.tripActive();
+  const gG = tripScheduleGrid(ht, 'group'), gP = tripScheduleGrid(ht, 'player'), gR = tripScheduleGrid(ht, 'pro');
+  const cellT = c => { const v = c && typeof c === 'object' && !Array.isArray(c) ? c.t : c; return Array.isArray(v) ? v.join('\n') : v; };
+  expect('grid group: one block a round', gG.length, 1);
+  expect('grid group: no game, tee + players', JSON.stringify(gG[0].cols), JSON.stringify(['Tee', 'Players']));
+  expect('grid group: tee time first', gG[0].rows[0].c[0], '9:00 AM');
+  expect('grid group: everybody in the row', ['Zrimsek', 'Rinicella', 'Dyke'].every(n => cellT(gG[0].rows[0].c[1]).includes(n)), true);
+  expect('grid player: a block a player, by surname', gP.map(b => b.head.split(' (')[0]).join('|'), 'Mary Ann van Dyke|Rinicella|Brian Zrimsek');
+  expect('grid player: no game, one with column', JSON.stringify(gP[0].cols), JSON.stringify(['When', 'Playing with']));
+  expect('grid player: day, tee time and course stacked', JSON.stringify(gP[2].rows[0].c[0]), JSON.stringify(['Fri, Feb 20', '9:00 AM', 'Harbour Town']));
+  expect('grid player: mates a line each, not himself', cellT(gP[2].rows[0].c[1]).split('\n').length === 2 && !cellT(gP[2].rows[0].c[1]).includes('Zrimsek'), true);
+  expect('grid pro: columns', JSON.stringify(gR[0].cols), JSON.stringify(['Tee', 'Last name', 'First name', 'GHIN', 'HI']));
+  expect('grid pro: three golfers', gR[0].rows.length, 3);
+  expect('grid pro: tee only on the first', gR[0].rows.map(r => r.c[0]).join('|'), '9:00 AM||');
+  expect('grid pro: locked index, GHIN', JSON.stringify(gR[0].rows.find(r => r.c[1] === 'Zrimsek').c.slice(2)), JSON.stringify(['Brian', '1234567', '11.0']));
+  expect('grid pro: missing GHIN a dash', gR[0].rows.find(r => r.c[1] === 'Rinicella').c[3], '—');
+  expect('html: & < > " escaped', htmlText('A & B <x> "y"'), 'A &amp; B &lt;x&gt; &quot;y&quot;');
+  const gh = tripGridHtml('T & U', [{ head: 'H', cols: ['a', 'b'], rows: [{ c: ['1', '2'] }, { rule: true, c: [{ t: 'wide', span: 2 }] }] }]);
+  expect('html: title escaped', gh.includes('T &amp; U'), true);
+  expect('html: a span is a colspan', gh.includes('colspan="2"'), true);
+  expect('html: a rule draws a top border', gh.includes('border-top:2px solid'), true);
+  expect('html: two rows', (gh.match(/<tr>/g) || []).length, 3);
+  const tags = tripGridHtml('T', [{ head: 'H', cols: ['a'], rows: [{ c: ['Zrimsek (A 5.2) & D. Rinicella (B 16.6), van Dyke (+1.2)'] }] }]);
+  expect('html: each tag kept whole', ['Zrimsek (A 5.2)', 'D. Rinicella (B 16.6)', 'van Dyke (+1.2)'].every(n => tags.includes('<span style="white-space:nowrap;">' + n + '</span>')), true);
+  expect('html: the & between survives', tags.includes('</span> &amp; <span'), true);
+  const ln = tripGridHtml('T', [{ head: 'H', cols: ['a'], rows: [{ c: [['Mon, May 3', '8:20 AM']] }] }]);
+  expect('html: lines in a cell', ln.includes('Mon, May 3<br>8:20 AM') && ln.includes('white-space:nowrap;'), true);
+  expect('html: a short cell never breaks', tripGridHtml('T', [{ head: 'H', cols: ['a'], rows: [{ c: ['8:20 AM'] }] }]).includes('white-space:nowrap;">8:20 AM'), true);
+  expect('title: pro view names itself', tripScheduleTitle(ht, 'pro'), 'Hilton Head — Feb 20–Feb 20 · Pairings & GHIN');
+  expect('title: group view plain', tripScheduleTitle(ht, 'group'), 'Hilton Head — Feb 20–Feb 20');
   vmSetS('players', [
     { id:'p1', name:'Brian', phone:'', email:'bz@x.com' },
     { id:'p2', name:'Al',    phone:'', email:'' },

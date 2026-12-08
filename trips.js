@@ -907,11 +907,15 @@ async function main() {
     // GHIN numbers on all but the last player, who must read as missing.
     await page.evaluate(() => { S.players.forEach((p, i) => { p.ghin = i < 19 ? String(9000001 + i) : ''; }); });
     await page.evaluate(() => tripSendSchedule()); await pause(page, 200);
-    const box = () => page.locator('#scheduleModal-body').inputValue();
+    // The plain text a Text sends, and the grid the screen shows, emails and prints.
+    const box = () => page.evaluate(() => tripScheduleText(tripActive(), _schedView));
+    const grid = () => page.evaluate(() => [...document.querySelectorAll('#scheduleModal-grid table')].map(tb => ({
+      head: (tb.parentElement.querySelector('h3') || {}).textContent || '', cols: [...tb.querySelectorAll('th')].map(x => x.textContent),
+      rows: [...tb.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(x => x.innerText)) })));
     const csvShown = () => page.locator('#sched-csv').isVisible();
     expect(!(await csvShown()), 'the CSV button shows on the by-group email');
     // BY PLAYER: every player once, and on every regular day his own partner and the pair he plays.
-    await tap(page, '#sched-v-player'); await pause(page, 150);
+    await tap(page, '#sched-v-player'); await pause(page, 150); await shot(page, 'send-by-player');
     const byP = await box();
     const t = await tripNow(page), rs = regular(t);
     // k: where the round sits in the schedule, which is the line it gets - a
@@ -937,9 +941,22 @@ async function main() {
       });
     });
     expect(!bad.length, bad.length + ' wrong by-player lines, e.g. ' + bad[0]);
+    // THE GRID: a table a player, a row a round, partner and opponents in their own columns.
+    const gp = await grid(), gBad = [];
+    expect(gp.length === 20, gp.length + ' player tables on screen, wanted 20');
+    expect(JSON.stringify(gp[0].cols) === JSON.stringify(['When', 'Partner', 'Opponents']), 'by-player columns: ' + gp[0].cols.join(', '));
+    PLAYERS.forEach(p => {
+      const tb = gp.find(x => x.head.startsWith(p.name + ' (')); if (!tb) return gBad.push(p.name + ': no table');
+      truth.forEach((r, d) => {
+        const gi = r.groups.findIndex(g => g.includes(p.id)), team = r.teams.find(x => x.includes(p.id)), row = tb.rows[r.k] || [];
+        const partner = team.find(id => id !== p.id), vs = r.groups[gi].filter(id => !team.includes(id));
+        if ((row[0] || '').split('\n')[1] !== r.tees[gi] || !(row[1] || '').startsWith(sur(partner) + ' (') || !vs.every(id => (row[2] || '').split('\n').some(l => l.startsWith(sur(id) + ' (')))) gBad.push(p.name + ' day ' + (d + 1) + ': ' + row.join(' | '));
+      });
+    });
+    expect(!gBad.length, gBad.length + ' wrong grid rows, e.g. ' + gBad[0]);
     expect(!(await csvShown()), 'the CSV button shows on the by-player email');
     // PRO SHOP: every round, every tee time, every player as "Last, First · GHIN n · HI x".
-    await tap(page, '#sched-v-pro'); await pause(page, 150);
+    await tap(page, '#sched-v-pro'); await pause(page, 150); await shot(page, 'send-pro-shop');
     const pro = await box();
     expect(await csvShown(), 'the pro shop email has no CSV button');
     const proBad = [];
@@ -951,6 +968,15 @@ async function main() {
     const tees = rs.flatMap(r => r.teeTimes || []).filter(Boolean);
     expect(!proBad.length, proBad.length + ' players missing from the pro shop copy, e.g. ' + proBad[0]);
     expect(tees.every(tt => pro.includes('  ' + tt + '\n')), 'a tee time is missing from the pro shop copy');
+    // THE PRO GRID: a golfer a row - last, first, GHIN - in the table of his round.
+    const gr = await grid(), grBad = [];
+    rs.forEach((r, d) => r.groups.forEach(g => g.playerIds.forEach(id => {
+      const p = PLAYERS.find(x => x.id === id), i = +id.slice(1) - 1, ghin = i < 19 ? String(9000001 + i) : '—';
+      const tb = gr[truth[d].k]; // a table a round, in schedule order
+      if (!(tb && tb.rows.some(row => row[1] === sur(id) && row[2] === p.name.split(' ')[0] && row[3] === ghin))) grBad.push('day ' + (d + 1) + ' ' + p.name);
+    })));
+    expect(!grBad.length, grBad.length + ' golfers missing from the pro grid, e.g. ' + grBad[0]);
+    expect(tees.every(tt => gr.some(tb => tb.rows.some(row => row[0] === tt))), 'a tee time is missing from the pro grid');
     // THE CSV: Golf Genius's roster upload, one row per golfer, headings first.
     const csv = await page.evaluate(() => tripProShopCsv(tripActive()));
     const rows = csv.trim().split('\r\n');
@@ -962,8 +988,11 @@ async function main() {
     const csvBad = PLAYERS.filter((p, i) => !rows.includes([p.name.split(' ')[0], sur(p.id), i < 19 ? 9000001 + i : '', hiTxt(p.id)].join(',')));
     expect(!csvBad.length, csvBad.length + ' golfers wrong in the CSV, e.g. ' + (csvBad[0] && rows.find(r => r.includes(',' + sur(csvBad[0].id) + ','))));
     // Back to by group, which is what Send opens on.
-    await tap(page, '#sched-v-group'); await pause(page, 150);
+    await tap(page, '#sched-v-group'); await pause(page, 150); await shot(page, 'send-by-group');
     expect(!(await csvShown()) && (await box()).includes(' vs '), 'by group did not come back');
+    const gg = await grid();
+    expect(gg.length === (await page.evaluate(() => tripRoundsInOrder(tripActive()).length)) &&JSON.stringify(gg[0].cols) === JSON.stringify(['Tee', 'Team 1', 'Team 2']) && gg[0].rows.length === 5,
+      'by-group grid: ' + gg.length + ' tables, columns ' + (gg[0] || {}).cols + ', ' + (gg[0] || { rows: [] }).rows.length + ' rows');
     await page.evaluate(() => { closeModal('scheduleModal'); S.players.forEach(p => { p.ghin = ''; }); });
     return '20 player blocks x ' + truth.length + ' days graded; pro shop ' + rs.length + ' rounds; CSV ' + (rows.length - 1) + ' rows';
   });
