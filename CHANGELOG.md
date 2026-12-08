@@ -2,6 +2,14 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.57  ·  2026-12-08 09:32 AM ET
+
+Send Schedule and Publish were two ways to send the same schedule, and are one now. The trip hub's Publish card is gone; its saved intro message is an optional Message box at the top of the Send screen, with {destination} and {dates} filled in, and it heads the text, the emailed grid and the printout. A Share button joins Email, Text and Print / PDF: it hands the plain schedule to the phone's share sheet, so it can go out through any app, and the recipients are picked in that app - Email (the device's default mail app) and Text still fill in the roster's addresses and numbers themselves. A round with no scores is no longer treated as in progress: a trip round with nothing entered brings no Resume Scoring prompt on opening the app and no Resume card on the trip hub, and a foursome game or an outing that has been set up but has no score opens on its own menu rather than a Game in progress screen. The trip walk reloads with a scoreless round open and fails on a prompt, a round held as in progress, or a resume card; unit tests cover the message, the score count and the escaping.
+
+## v0.91.56  ·  2026-12-08 09:29 AM ET
+
+Send Schedule and Publish were two ways to send the same schedule, and are one now. The trip hub's Publish card is gone; its saved intro message is an optional Message box at the top of the Send screen, with {destination} and {dates} filled in, and it heads the text, the emailed grid and the printout. A Share button joins Email, Text and Print / PDF: it hands the plain schedule to the phone's share sheet, so it can go out through any app, and the recipients are picked in that app - Email (the device's default mail app) and Text still fill in the roster's addresses and numbers themselves. A round with no scores is no longer treated as in progress: a trip round with nothing entered brings no Resume Scoring prompt on opening the app and no Resume card on the trip hub, and a foursome game or an outing that has been set up but has no score opens on its own menu rather than a Game in progress screen. The trip walk reloads with a scoreless round open and fails on a prompt, a round held as in progress, or a resume card; unit tests cover the message, the score count and the escaping.
+
 ## v0.91.55  ·  2026-12-08 08:57 AM ET
 
 The printed schedule is set tighter than the screen and the email - smaller type, less padding between rows and blocks, 10mm page margins - so a five-day trip by group, five foursomes a day, prints on one Letter page where it took two. The screen and the pasted email keep their spacing. The trip walk prints the schedule by group to a Letter PDF and fails on more than one page; the same measure on an Orlando-sized grid gives one page with the print style and two without it.

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.55  Build 2026-12-08 08:57 AM ET
+     Version : v0.91.57  Build 2026-12-08 09:32 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,8 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.57  2026-12-08  Send Schedule and Publish were two ways to send the same schedule, and are one now.
+// v0.91.56  2026-12-08  Send Schedule and Publish were two ways to send the same schedule, and are one now.
 // v0.91.55  2026-12-08  The printed schedule is set tighter than the screen and the email - smaller type, less padding between rows and blocks, 10mm page margins - so a…
 // v0.91.54  2026-12-08  The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is…
 // v0.91.53  2026-12-08  The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is…
@@ -18,8 +20,6 @@ CHANGELOG
 // v0.91.50  2026-12-06  Daily 2-man winners show under the Trip Leaderboard on the app's Results screen - a line per finished day, its game and its winning team, ties all…
 // v0.91.49  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
 // v0.91.48  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
-// v0.91.47  2026-12-06  A trip scorecard lists its foursome by team: the first team's A then its B, then the second team's, when the round has a 2-man game; otherwise the A…
-// v0.91.46  2026-12-06  The course handicap under each name on a scorecard reads CH 12 rather than CH12, a little larger and darker - it sat in faint 9px grey; the same…
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -981,35 +981,16 @@ input:checked+.slider:before{transform:translateX(20px);}
       <button type="button" class="holes-toggle" id="sched-v-player" onclick="tripScheduleView('player')">By player</button>
       <button type="button" class="holes-toggle" id="sched-v-pro" onclick="tripScheduleView('pro')">Pro shop</button>
     </div>
+    <textarea id="sched-intro" rows="2" oninput="tripScheduleIntroInput(this.value)" style="width:100%;padding:8px 10px;border:1.5px solid var(--surf3);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;resize:vertical;margin-bottom:8px;" placeholder="Optional message ({dates} fills in)"></textarea>
     <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Tap a cell to edit. Email copies this table: paste it into the message.</p>
     <div id="scheduleModal-grid" contenteditable="true" style="flex:1;min-height:220px;max-height:340px;overflow:auto;padding:10px;border:1.5px solid var(--surf3);border-radius:8px;background:#fff;"></div>
     <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
       <button class="btn btn-gold btn-full" onclick="tripSendEmail()">✉️ Email (copies the table)</button>
       <button class="btn btn-outline btn-full" onclick="tripTextSchedule()">📱 Text (quick message)</button>
+      <button class="btn btn-outline btn-full" onclick="tripShareSchedule()">📤 Share (any app)</button>
       <button class="btn btn-outline btn-full" onclick="tripPrintSchedule()">🖨 Print / PDF</button>
       <button class="btn btn-outline btn-full" id="sched-csv" style="display:none;" onclick="tripDownloadProShopCsv()">⬇ Golf Genius roster (CSV)</button>
       <button class="btn btn-outline btn-full" onclick="closeModal('scheduleModal')">Cancel</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="tripPublishModal" onclick="if(event.target===this)closeModal('tripPublishModal')">
-  <div class="modal" style="max-height:88vh;display:flex;flex-direction:column;">
-    <h2>Publish Trip</h2>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">Full itinerary — tee times &amp; groups — to the whole roster.</p>
-    <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:6px;">SEND VIA</div>
-    <div style="display:flex;gap:8px;margin-bottom:12px;">
-      <button type="button" class="holes-toggle active" id="tripPub-ch-text" onclick="tripSetPubChannel('text')">📱 Text</button>
-      <button type="button" class="holes-toggle" id="tripPub-ch-email" onclick="tripSetPubChannel('email')">✉️ Email</button>
-      <button type="button" class="holes-toggle" id="tripPub-ch-both" onclick="tripSetPubChannel('both')">Both</button>
-    </div>
-    <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:6px;">MESSAGE INTRO <span style="font-weight:400;">(use {destination}, {dates})</span></div>
-    <textarea id="tripPub-template" rows="2" style="width:100%;padding:10px 12px;border:1.5px solid var(--surf3);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;resize:vertical;margin-bottom:12px;" placeholder="{destination} — {dates}&#10;Here's the trip itinerary:"></textarea>
-    <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:6px;">PREVIEW</div>
-    <div id="tripPub-preview" style="flex:1;font-size:12px;color:var(--text);background:var(--surf2);border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-y:auto;min-height:120px;max-height:300px;line-height:1.5;margin-bottom:12px;"></div>
-    <div style="display:flex;flex-direction:column;gap:8px;">
-      <button class="btn btn-gold btn-full" onclick="tripDoPublish()">Send ▶</button>
-      <button class="btn btn-outline btn-full" onclick="closeModal('tripPublishModal')">Cancel</button>
     </div>
   </div>
 </div>
@@ -1246,8 +1227,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.55';
-const BUILD_TIME = '2026-12-08 08:57 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.57';
+const BUILD_TIME = '2026-12-08 09:32 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
@@ -2285,7 +2266,7 @@ function renderAll() {
 
    TRIP (trip*)  entry: tripRenderHub · ctx: tripScoringCtx
      trip roster (independent of S.players), rounds (per-course), HC allowance,
-     publish (tripBuildPublishMsg)
+     send schedule (tripScheduleText / tripScheduleHtml)
 
    ADMIN (admin*)  entry: adminRenderTab · adminSelfRegister (on sign-in)
      adminUsageSummary/adminUsageLine (volume), Suspend, Remove (registry only)
@@ -3851,14 +3832,14 @@ function fsLaunch() {
   const outingActive   = outingActiveGame();
   fsShowGameTab('⛳ Foursome');
   // Cross-module guard
-  if (outingActive && !foursomeActive) {
+  if (outingActive && !foursomeActive && (outingHasScores(outingActive) || outingActive._scoring)) {
     outingShowRejoin(outingActive); return;
   }
   if (!foursomeActive) { fsShowPlayerSelect(); return; }
   // Derive scoring state from whether any scores exist rather than _scoring flag
   const hasScores = foursomeActive.scores && Object.values(foursomeActive.scores).some(h => h && Object.keys(h).length > 0);
   if (hasScores || foursomeActive._scoring) { foursomeActive._scoring = true; fsSaveGame(foursomeActive); fsRouteToGame(foursomeActive); return; }
-  fsShowRejoinChoice(foursomeActive);
+  fsShowPlayerSelect(); // nothing scored: nothing to resume
 }
 
 // Called by renderTab('game') when user taps the Game tab directly
@@ -3870,8 +3851,9 @@ function fsResumeGame() {
   if (!active) { fsShowPlayerSelect(); return; }
   const hasScores = active.scores && Object.values(active.scores).some(h => h && Object.keys(h).length > 0);
   if (hasScores || active._scoring) { active._scoring = true; fsRouteToGame(active); return; }
-  if (active.type === 'outing') { outingShowRejoin(active); return; }
-  fsShowRejoinChoice(active);
+  // Nothing scored: nothing to resume. The tile's own menu, and the user decides.
+  if (active.type === 'outing') { outingRenderListScreen(); return; }
+  fsShowPlayerSelect();
 }
 
 /** Recompute a foursome game's course handicaps from CURRENT course + player data. Course
@@ -3901,34 +3883,7 @@ function fsRouteToGame(g) {
 }
 
 // ── Rejoin / abandon ──────────────────────────────────────────
-function fsShowRejoinChoice(g) {
-  const players = (g.playerIds||[]).map(id=>fsPlayerById(id)||{name:'?'});
-  fsRender(`
-    <div class="fs-scr-hdr">
-      <button class="btn-home" onclick="fsClose()">🏠 Home</button>
-      <span class="fs-scr-title">GAME IN PROGRESS</span>
-    </div>
-    <div class="fs-scr-body">
-      <div style="text-align:center;padding:28px 20px;">
-        <div style="font-size:36px;margin-bottom:12px;">⛳</div>
-        <div style="font-weight:700;font-size:16px;margin-bottom:4px;">${fsGameTypeLabel(g.gameType)}</div>
-        <div style="font-size:13px;color:var(--muted);margin-bottom:4px;">${fsDate(g.date)}</div>
-        <div style="font-size:13px;color:var(--muted);margin-bottom:24px;">${players.map(p=>esc(p.name)).join(' · ')}</div>
-        <button class="btn btn-gold btn-full" style="margin-bottom:10px;" onclick="fsRejoin()">Resume Scoring →</button>
-        <button class="btn btn-danger btn-full" style="margin-bottom:10px;" onclick="fsAbandonAndStart()">End Game &amp; Start New</button>
-        <button class="btn btn-outline btn-full" onclick="fsClose()">Resume Later</button>
-      </div>
-    </div>`);
-  fsShowGameTab('⛳ Foursome');
-}
-function fsRejoin() { const g=fsActiveGame(); if(!g)return; g._scoring=true; fsSaveGame(g); fsRouteToGame(g); }
 function fsClose() { window._tripModeActive = false; fsHideGameTab(); showTab('home'); }
-function fsAbandonAndStart() {
-  confirmDo('End Game','End this game and start a new one? Scores will be lost.',()=>{
-    const g=fsActiveGame(); if(g){g.status='abandoned';fsSaveGame(g);}
-    window._fsPicked=null; window._fsGuests=[]; window._fsPlayerTees={}; window._fsDefaultTee=null; fsShowPlayerSelect();
-  });
-}
 function fsConfirmAbandon(then) {
   // From scoring screens: navigate back (scores preserved, game stays active)
   const g = fsActiveGame();
@@ -6876,7 +6831,6 @@ function outingLaunch() {
   if (outingActive) {
     const hasScores = outingHasScores(outingActive);
     if (hasScores || outingActive._scoring) { outingActive._scoring=true; fsSaveGame(outingActive); outingRender(outingActive); return; }
-    outingShowRejoin(outingActive); return;
   }
   outingRenderListScreen();
 }
@@ -10862,6 +10816,8 @@ function tripLaunch() {
 // Validates S.activeRound. If a live incomplete round found, offers resume via confirmDo.
 // NOT called from tripLaunch — that uses nav state (S.activeTripId) independently.
 window._tripRejoinOffered = false;
+/** How many hole scores a trip round holds, every player together. */
+function tripRoundScoreCount(r) { return Object.values((r && r.scores) || {}).reduce((k, h) => k + Object.keys(h || {}).length, 0); }
 function checkRejoin() {
   if (_tripRejoinOffered) return;
   const ar = S.activeRound; if (!ar) return;
@@ -10870,9 +10826,11 @@ function checkRejoin() {
   const dateStr = tripDays(t)[ar.dayIdx];
   const r = t.days && t.days[dateStr] && t.days[dateStr].rounds && t.days[dateStr].rounds[ar.rndIdx];
   if (!r || r.completed) { S.activeRound = null; scheduleWrite(); return; }
+  // A round with no scores is not in progress: nothing to resume, nothing asked.
+  const n = tripRoundScoreCount(r);
+  if (!n) { S.activeRound = null; scheduleWrite(); return; }
   // Valid unfinished round — offer it once per session: resume, start over, or not now.
   _tripRejoinOffered = true;
-  const n = Object.values(r.scores || {}).reduce((k, h) => k + Object.keys(h || {}).length, 0);
   document.getElementById('resumeMsg').innerHTML = `Scoring “${esc(r.label)}” — ${esc(t.destination)} is in progress (${n} score${n === 1 ? '' : 's'} entered).`;
   openModal('resumeModal');
 }
@@ -10892,7 +10850,7 @@ function tripRejoinStartOver() {
   const ar = S.activeRound; closeModal('resumeModal'); if (!ar) return;
   const t = tripById(ar.tripId); if (!t) return;
   const r = (((t.days || {})[tripDays(t)[ar.dayIdx]] || {}).rounds || [])[ar.rndIdx]; if (!r) return;
-  const n = Object.values(r.scores || {}).reduce((k, h) => k + Object.keys(h || {}).length, 0);
+  const n = tripRoundScoreCount(r);
   confirmDo('Start over?', `This clears all ${n} score${n === 1 ? '' : 's'} entered for “${r.label || 'this round'}”${r.live ? ', on the phones too' : ''}. It cannot be undone.`, async () => {
     r.scores = {}; r.remoteSeen = {};
     if (r.live && r.shareId && window._currentUser) {
@@ -11055,7 +11013,7 @@ function tripRenderHub() {
   });
   const todayRounds = scoreable.filter(x => x.dateStr === today);
   const inProgress  = S.activeRound && S.activeTripId === t.id
-    ? scoreable.find(x=>x.dayIdx===S.activeRound.dayIdx&&x.rndIdx===S.activeRound.rndIdx) : null;
+    ? scoreable.find(x=>x.dayIdx===S.activeRound.dayIdx&&x.rndIdx===S.activeRound.rndIdx&&tripRoundScoreCount(x.r)>0) : null;
 
   // Scoring card action
   let scoreOnclick = '';
@@ -11138,8 +11096,7 @@ function tripRenderHub() {
     ${scoreCard}
     ${doneRounds > 0 ? hubCard('🏆','Results',doneRounds+' round'+(doneRounds!==1?'s':'')+' complete',"tripGoScreen('results')") : ''}
     ${todayPairings}
-    ${hubCard('✉️','Send Schedule','Email tee times & groups',"tripSendSchedule()")}
-    ${hubCard('📤','Publish','Text or email the full itinerary',"tripOpenPublish()")}
+    ${hubCard('✉️','Send Schedule','Text, email or print tee times & groups',"tripSendSchedule()")}
     <div style="margin:8px 0 6px;"></div>
     ${setupSection}
     <div style="height:24px;"></div>`;
@@ -12274,6 +12231,7 @@ function tripScheduleGrid(t, view) {
 /** Inline styles, because a pasted email keeps no stylesheet. */
 const GRID_STYLE = {
   wrap: 'font-family:Arial,Helvetica,sans-serif;color:#222;background:#fff;',
+  intro: 'margin:0 0 10px;font-size:14px;line-height:1.4;',
   title: 'margin:0 0 6px;font-size:18px;color:#1f4d2e;',
   block: 'page-break-inside:avoid;break-inside:avoid;margin:0 0 14px;',
   head: 'margin:10px 0 2px;font-size:15px;color:#1f4d2e;',
@@ -12287,12 +12245,12 @@ const GRID_STYLE = {
  *  A short cell (a date, a tee time, a GHIN) never breaks, and nor does a
  *  player's tag - "Ortiz (A 7.7)" - so a narrow screen breaks only between
  *  players. */
-function tripGridHtml(title, blocks) {
+function tripGridHtml(title, blocks, intro) {
   const s = GRID_STYLE, keep = h => h.replace(/([^\s,&;·][^,&;·]*?\([^)]*\))/g, '<span style="white-space:nowrap;">$1</span>');
   const cell = (x, tag, st) => { const o = x && typeof x === 'object' && !Array.isArray(x) ? x : { t: x };
     const lines = (Array.isArray(o.t) ? o.t : [o.t]).map(l => String(l == null ? '' : l));
     return `<${tag}${o.span > 1 ? ` colspan="${o.span}"` : ''} style="${st}${lines.every(l => l.length <= 12) ? 'white-space:nowrap;' : ''}">${lines.map(l => keep(htmlText(l))).join('<br>')}</${tag}>`; };
-  return `<div style="${s.wrap}"><h2 style="${s.title}">${htmlText(title)}</h2>` + blocks.map(b => `<div style="${s.block}"><h3 style="${s.head}">${htmlText(b.head)}</h3>`
+  return `<div style="${s.wrap}">` + (intro ? `<p style="${s.intro}">${htmlText(intro).replace(/\n/g, '<br>')}</p>` : '') + `<h2 style="${s.title}">${htmlText(title)}</h2>` + blocks.map(b => `<div style="${s.block}"><h3 style="${s.head}">${htmlText(b.head)}</h3>`
     + (b.sub ? `<div style="${s.sub}">${htmlText(b.sub)}</div>` : '')
     + `<table style="${s.table}"><thead><tr>${b.cols.map(x => cell(x, 'th', s.th)).join('')}</tr></thead><tbody>`
     + b.rows.map(r => `<tr>${r.c.map(x => cell(x, 'td', s.td + (r.rule ? s.rule : ''))).join('')}</tr>`).join('') + '</tbody></table></div>').join('') + '</div>';
@@ -12304,13 +12262,21 @@ const SCHED_VIEWS = { group: 'Schedule', player: 'Schedule by player', pro: 'Pai
 function tripScheduleTitle(t, view) {
   return `${t.destination} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}${view === 'group' ? '' : ' · ' + SCHED_VIEWS[view]}`;
 }
-/** One view as plain text, for a text message. */
-function tripScheduleText(t, view) {
+/** The optional message that heads the schedule, {destination} and {dates}
+ *  filled in. Blank when there is none. */
+function tripScheduleIntro(t, tmpl) {
+  if (!t) return '';
+  const dates = `${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}`;
+  return (tmpl || '').replace(/{destination}/g, t.destination || 'Golf Trip').replace(/{dates}/g, dates).trim();
+}
+/** One view as plain text, for a text message, the message first. */
+function tripScheduleText(t, view, tmpl = tripGetPublishMsg()) {
+  const intro = tripScheduleIntro(t, tmpl);
   const body = view === 'player' ? tripItineraryByPlayer(t) : view === 'pro' ? tripProShopBody(t) : tripItineraryBody(t);
-  return `${tripScheduleTitle(t, view)}\n${'─'.repeat(40)}\n\n${body}`;
+  return `${intro ? intro + '\n\n' : ''}${tripScheduleTitle(t, view)}\n${'─'.repeat(40)}\n\n${body}`;
 }
 /** One view as grids, for the email paste and the printed page. */
-function tripScheduleHtml(t, view) { return tripGridHtml(tripScheduleTitle(t, view), tripScheduleGrid(t, view)); }
+function tripScheduleHtml(t, view, tmpl = tripGetPublishMsg()) { return tripGridHtml(tripScheduleTitle(t, view), tripScheduleGrid(t, view), tripScheduleIntro(t, tmpl)); }
 function tripScheduleView(v) {
   const t = tripActive(); if (!t) return;
   _schedView = SCHED_VIEWS[v] ? v : 'group';
@@ -12320,8 +12286,11 @@ function tripScheduleView(v) {
   Object.keys(SCHED_VIEWS).forEach(k => { const b = document.getElementById('sched-v-' + k); if (b) b.classList.toggle('active', k === _schedView); });
   const csv = document.getElementById('sched-csv'); if (csv) csv.style.display = _schedView === 'pro' ? '' : 'none';
 }
+/** The message box: kept as typed, and the schedule redrawn under it. */
+function tripScheduleIntroInput(v) { tripSavePublishMsg(v); tripScheduleView(_schedView); }
 function tripSendSchedule(){
   if(!tripActive())return;
+  const box = document.getElementById('sched-intro'); if (box) box.value = tripGetPublishMsg();
   tripScheduleView('group');
   openModal('scheduleModal');
 }
@@ -12334,62 +12303,9 @@ function tripDownloadProShopCsv() {
   toast('Roster saved — attach it to the email');
 }
 
-// ── PUBLISH ───────────────────────────────────────────────────
-// Ported from Golf Trip v2.35: templated intro + full itinerary, sent by Text/Email/Both.
-// Reuses tripItineraryBody so Publish and Send Schedule never diverge.
-/** tripBuildPublishMsg(template) — intro ({destination}/{dates} substituted) + itinerary. */
-function tripBuildPublishMsg(template){
-  const t=tripActive();if(!t)return '';
-  const dest=t.destination||'Golf Trip';
-  const dates=`${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}`;
-  const intro=(template||'').replace(/{destination}/g,dest).replace(/{dates}/g,dates);
-  const head=intro?intro+'\n\n':`${dest} — ${dates}\n\n`;
-  return (head+tripItineraryBody(t)).trim();
-}
+// The Send screen's optional message, kept between visits (config.tripPublishMsg).
 function tripGetPublishMsg(){return (S.config&&S.config.tripPublishMsg)||'';}
 function tripSavePublishMsg(val){if(S.config){S.config.tripPublishMsg=val;scheduleWrite();}}
-
-let _tripPubChannel='text';
-function tripSetPubChannel(ch){
-  _tripPubChannel=ch;
-  ['text','email','both'].forEach(c=>{const b=document.getElementById('tripPub-ch-'+c);if(b)b.classList.toggle('active',c===ch);});
-}
-function tripOpenPublish(){
-  const t=tripActive();if(!t)return;
-  tripSetPubChannel('text');
-  const tmpl=tripGetPublishMsg();
-  const ta=document.getElementById('tripPub-template');if(ta)ta.value=tmpl;
-  const prev=document.getElementById('tripPub-preview');if(prev)prev.textContent=tripBuildPublishMsg(tmpl);
-  if(ta)ta.oninput=function(){tripSavePublishMsg(this.value);if(prev)prev.textContent=tripBuildPublishMsg(this.value);};
-  openModal('tripPublishModal');
-}
-function tripDoPublish(){
-  const t=tripActive();if(!t)return;
-  const ta=document.getElementById('tripPub-template');
-  const tmpl=ta?ta.value:'';
-  tripSavePublishMsg(tmpl);
-  const msg=tripBuildPublishMsg(tmpl);
-  const players=tripPlayers(t);
-  const phones=tripRosterPhones(t);
-  const emails=players.filter(p=>p.email).map(p=>(p.email||'').trim()).filter(Boolean);
-  const dest=t.destination||'Golf Trip';
-  const subject=encodeURIComponent(`${dest} — ${tripFmtShort(t.startDate)}–${tripFmtShort(t.endDate)}`);
-  const body=encodeURIComponent(msg);
-  const wantText=_tripPubChannel==='text'||_tripPubChannel==='both';
-  const wantEmail=_tripPubChannel==='email'||_tripPubChannel==='both';
-  if(_tripPubChannel==='text'&&!phones.length) return toast('No phone numbers on roster');
-  if(_tripPubChannel==='email'&&!emails.length) return toast('No email addresses on roster');
-  if(_tripPubChannel==='both'&&!phones.length&&!emails.length) return toast('No phone or email on roster');
-  if(wantText&&phones.length){
-    window.location.href='sms:'+phones.join(';')+'?body='+body;
-  }
-  if(wantEmail&&emails.length){
-    const go=()=>{window.location.href=`mailto:${emails.join(',')}?subject=${subject}&body=${body}`;};
-    // On 'both', delay the mailto so the sms: handoff fires first
-    if(_tripPubChannel==='both'&&phones.length) setTimeout(go,1500); else go();
-  }
-  closeModal('tripPublishModal');
-}
 
 /** The roster's phone numbers, digits only. */
 function tripRosterPhones(t) { return tripPlayers(t).filter(p => p.phone).map(p => decodePhone(p.phone).replace(/\D/g, '')).filter(Boolean); }
@@ -12404,6 +12320,19 @@ function tripTextSchedule() {
   const phones = _schedView === 'pro' ? [] : tripRosterPhones(t);
   window.location.href = 'sms:' + phones.join(';') + '?body=' + encodeURIComponent(tripScheduleText(t, _schedView));
   closeModal('scheduleModal');
+}
+/** SHARE hands the plain text to the device's share sheet, so any app can
+ *  send it - but no app is told who to: the user picks recipients there.
+ *  Where there is no share sheet the text is copied instead. */
+function tripShareSchedule() {
+  const t = tripActive(); if (!t) return;
+  const text = tripScheduleText(t, _schedView), title = tripScheduleTitle(t, _schedView);
+  if (navigator.share) {
+    navigator.share({ title, text }).then(() => closeModal('scheduleModal'), () => {});
+    return;
+  }
+  const copied = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject();
+  copied.then(() => toast('No share sheet here — schedule copied, paste it anywhere', 4000), () => toast('No share sheet here — use Email or Text', 4000));
 }
 function tripSendEmail() {
   const t = tripActive(); if (!t) return;

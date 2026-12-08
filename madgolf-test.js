@@ -6845,12 +6845,12 @@ smoke('leagueCurrentSession returns session', () => {
   expect('cmp: both missing → 0',   leagueCmpCountback(null,null), 0);
 }
 
-// ── 110. TRIP PUBLISH — itinerary + templated intro ──────────
-// Expected structure derived by reading tripItineraryBody/tripBuildPublishMsg (Rule 28):
+// ── 110. TRIP SEND SCHEDULE — itinerary + optional message ───
+// Expected structure derived by reading tripItineraryBody/tripScheduleText (Rule 28):
 //   header = "{dest} — {startShort}–{endShort}" (or substituted template intro),
 //   body   = "Day N — <long date>" / "  <label>: <course> (<Format>) · First tee: <t0>" / "    <tt>: <tagged names, or two teams>".
 {
-  const { tripBuildPublishMsg, tripItineraryBody } = sandbox;
+  const { tripItineraryBody } = sandbox;
 
   vmSetS('players', [
     { id:'p1', name:'Brian', phone:'', email:'bz@x.com' },
@@ -6877,22 +6877,27 @@ smoke('leagueCurrentSession returns session', () => {
   // Each player tagged with A/B and index (no index here, so a dash); no 2-man game, so a plain list.
   expect('body: group line',       body.includes('9:00 AM: Brian (A —), Al (B —)'), true);
 
-  // default header when template blank
-  const def = tripBuildPublishMsg('');
+  // The Send screen's text: with no message it opens on the title line.
+  const { tripScheduleText: sText, tripScheduleIntro, tripScheduleHtml } = sandbox;
+  const def = sText(sandbox.tripActive(), 'group', '');
   expect('default: header line', def.startsWith('Hilton Head — Feb 20–Feb 20'), true);
   expect('default: includes body', def.includes('R1: Harbour Town (Stableford)'), true);
-  expect('default: no trailing blanks', def === def.trim(), true);
 
-  // templated intro: {destination} and {dates} substituted, no raw tokens remain
-  const pub = tripBuildPublishMsg('{destination} kickoff {dates}!');
+  // the optional message: {destination} and {dates} filled, and it comes first
+  const pub = sText(sandbox.tripActive(), 'group', '{destination} kickoff {dates}!');
   expect('tmpl: dest substituted',  pub.includes('Hilton Head kickoff'), true);
   expect('tmpl: dates substituted', pub.includes('Feb 20–Feb 20!'),      true);
   expect('tmpl: no raw {token}',    /\{destination\}|\{dates\}/.test(pub), false);
-  expect('tmpl: intro precedes body', pub.indexOf('kickoff') < pub.indexOf('Day 1'), true);
-
-  // multiple token occurrences all replaced (global)
-  const multi = tripBuildPublishMsg('{dates} / {dates}');
-  expect('tmpl: global replace', /\{dates\}/.test(multi), false);
+  expect('tmpl: message first, then the title', pub.startsWith('Hilton Head kickoff Feb 20–Feb 20!\n\nHilton Head — Feb 20–Feb 20'), true);
+  expect('tmpl: global replace', /\{dates\}/.test(tripScheduleIntro(sandbox.tripActive(), '{dates} / {dates}')), false);
+  // and heads the grid too, escaped, a line a line
+  const hm = tripScheduleHtml(sandbox.tripActive(), 'group', 'Bring <balls> & tees\nSee you {dates}');
+  expect('tmpl: heads the grid', hm.indexOf('Bring &lt;balls&gt; &amp; tees<br>See you Feb 20–Feb 20') > 0 && hm.indexOf('<br>See you') < hm.indexOf('<h2'), true);
+  // A round's score count: nothing entered is 0, which means no round in progress.
+  expect('scores: none', sandbox.tripRoundScoreCount({}), 0);
+  expect('scores: empty players', sandbox.tripRoundScoreCount({ scores: { p1: {}, p2: {} } }), 0);
+  expect('scores: counted across players', sandbox.tripRoundScoreCount({ scores: { p1: { 1: 4, 2: 5 }, p2: { 1: 3 } } }), 3);
+  expect('tmpl: none, no paragraph', tripScheduleHtml(sandbox.tripActive(), 'group', '').includes('<p '), false);
 
   // THE PRO SHOP COPY and its Golf Genius CSV: names split in two, GHIN and
   // index per player, a missing GHIN an empty cell, quoting where needed.
@@ -6966,7 +6971,7 @@ smoke('leagueCurrentSession returns session', () => {
 
   // no active trip → empty string
   vmSetS('activeTripId', null);
-  expect('no trip: empty', tripBuildPublishMsg('x'), '');
+  expect('no trip: empty', sandbox.tripScheduleIntro(sandbox.tripActive(), 'x'), '');
   vmSetS('activeTripId', 't1');
 }
 

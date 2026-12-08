@@ -1120,6 +1120,20 @@ async function main() {
     expect(await page.locator('#trip-scoring-body input[type=text]').count(), 'Start over did not open a blank card');
     return 'round cleared in the app and on the live link; blank card open';
   });
+  await step(ctx, 'A round with no scores is not in progress: a reload asks nothing, and the hub offers no resume', async () => {
+    // Start over left the blank card open with no score on it.
+    const before = await page.evaluate(() => !!S.activeRound);
+    expect(before, 'the blank card was not the round in progress');
+    await page.reload(); await pause(page, 2500);
+    const asked = await page.evaluate(() => document.getElementById('resumeModal').classList.contains('open'));
+    expect(!asked, 'a reload with 0 scores still asked to resume');
+    expect(await page.evaluate(() => S.activeRound === null), 'the scoreless round was still held as in progress');
+    await page.evaluate(() => { S.activeTripId = S.events.find(e => e.type === 'trip' && e.destination === 'Test Trip').id; tripLaunch(); }); await pause(page, 400);
+    const hub = await page.locator('#tab-game-content').innerText();
+    expect(/SCORE A ROUND|Score/i.test(hub), 'the trip hub did not draw: ' + hub.slice(0, 80));
+    expect(!/RESUME SCORING/.test(hub), 'the trip hub still offers RESUME SCORING for a round with no scores');
+    return 'no prompt, no round in progress, no resume card';
+  });
   await step(ctx, 'Settings: tapping Test live scoring again adds rounds to the same trip - two a day, then the next day', async () => {
     for (let k = 0; k < 2; k++) {
       await page.click('#tab-settings'); await pause(page, 300);
