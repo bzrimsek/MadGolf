@@ -993,6 +993,13 @@ async function main() {
     const gg = await grid();
     expect(gg.length === (await page.evaluate(() => tripRoundsInOrder(tripActive()).length)) &&JSON.stringify(gg[0].cols) === JSON.stringify(['Tee', 'Team 1', 'Team 2']) && gg[0].rows.length === 5,
       'by-group grid: ' + gg.length + ' tables, columns ' + (gg[0] || {}).cols + ', ' + (gg[0] || { rows: [] }).rows.length + ' rows');
+    // PAPER: the whole trip by group prints on one Letter page, and nothing
+    // but the grid prints. window.print is stubbed so no dialog opens.
+    await page.evaluate(() => { window._realPrint = window.print; window.print = () => {}; tripPrintSchedule(); });
+    const pdf = (await page.pdf({ format: 'Letter', preferCSSPageSize: true })).toString('latin1');
+    const sheets = (pdf.match(/\/Type\s*\/Page(?!s)/g) || []).length;
+    await page.evaluate(() => { document.body.classList.remove('printing'); window.print = window._realPrint; });
+    expect(sheets === 1, 'the ' + gg.length + '-round schedule by group prints on ' + sheets + ' pages, wanted 1');
     await page.evaluate(() => { closeModal('scheduleModal'); S.players.forEach(p => { p.ghin = ''; }); });
     return '20 player blocks x ' + truth.length + ' days graded; pro shop ' + rs.length + ' rounds; CSV ' + (rows.length - 1) + ' rows';
   });

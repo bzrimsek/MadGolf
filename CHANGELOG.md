@@ -2,6 +2,10 @@
 
 Newest first. The file header in index.html carries the headlines; the full entries live here.
 
+## v0.91.55  ·  2026-12-08 08:57 AM ET
+
+The printed schedule is set tighter than the screen and the email - smaller type, less padding between rows and blocks, 10mm page margins - so a five-day trip by group, five foursomes a day, prints on one Letter page where it took two. The screen and the pasted email keep their spacing. The trip walk prints the schedule by group to a Letter PDF and fails on more than one page; the same measure on an Orlando-sized grid gives one page with the print style and two without it.
+
 ## v0.91.54  ·  2026-12-08 08:42 AM ET
 
 The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is a small table a player, a row a day (the date, tee time and course stacked in one cell, then his partner and the two opponents a line each, so three columns fit a phone); Pro shop is a table a round, a row a golfer in scorecard order (tee time on the first of each group, last name, first name, GHIN, index). Four ways out, the same on all three: Email copies the grid as a table and opens the mail app with the roster and subject filled, to paste into (a mail link carries plain text only, and columns lined up with spaces come out ragged in a mail app); Text sends the quick plain message to the roster's phones; Print / PDF prints the grid alone; and on Pro shop the Golf Genius CSV as before. The pro shop copy still goes to nobody on the roster, by text or email. A cell can be edited on screen before it is emailed or printed. The roster's phone numbers are read in one place for Publish and the Send screen. Unit tests cover the three grids, the HTML escaping and the titles; the trip walk grades every player's table row by row against the planned teams, every golfer in the pro grid, and the group grid's teams.

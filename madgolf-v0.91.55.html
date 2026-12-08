@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      MadGolf — Unified Golf PWA
-     Version : v0.91.54  Build 2026-12-08 08:42 AM ET
+     Version : v0.91.55  Build 2026-12-08 08:57 AM ET
      Author  : BiZStoryGuru LLC
      Deploy  : upload index.html + sw.js + manifest.json + logo.webp to GitHub repo root
      SW Cache: CACHE_NAME in sw.js is updated automatically by bump.py
@@ -10,6 +10,7 @@
 ============================================================ -->
 <!--
 CHANGELOG
+// v0.91.55  2026-12-08  The printed schedule is set tighter than the screen and the email - smaller type, less padding between rows and blocks, 10mm page margins - so a…
 // v0.91.54  2026-12-08  The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is…
 // v0.91.53  2026-12-08  The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is…
 // v0.91.52  2026-12-08  The Send screen draws all three schedules as grids: By group is a table a round, a row a foursome with its two 2-man teams side by side; By player is…
@@ -19,7 +20,6 @@ CHANGELOG
 // v0.91.48  2026-12-06  The resume prompt offers three choices: Resume, Start over, and Not now.
 // v0.91.47  2026-12-06  A trip scorecard lists its foursome by team: the first team's A then its B, then the second team's, when the round has a 2-man game; otherwise the A…
 // v0.91.46  2026-12-06  The course handicap under each name on a scorecard reads CH 12 rather than CH12, a little larger and darker - it sat in faint 9px grey; the same…
-// v0.91.45  2026-12-06  The BlueGolf import is gone: BlueGolf refused it for every course (HTTP 405, checked 2026-12-06), so it was a button that always failed.
 // Older entries are in CHANGELOG.md.
 -->
 <html lang="en">
@@ -99,9 +99,14 @@ window.DEV_UID = 'QTKjcW0ArKPae2Y0uGicSKhwjnr1';
 /* ── Holes toggle buttons ────────────────────────────────────── */
 .holes-toggle{padding:8px 14px;border-radius:8px;border:1.5px solid var(--surf3);background:var(--surf2);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;transition:all .15s;user-select:none;-webkit-user-select:none;touch-action:manipulation;}
 .holes-toggle.active{background:var(--g800);color:var(--gold);border-color:var(--g800);}
-/* The Send screen's printed grid: only #printArea prints while body is .printing. */
+/* The Send screen's printed grid: only #printArea prints while body is .printing.
+   Paper is set tighter than the screen and the email (whose spacing is inline,
+   hence !important) so a five-day trip by group fits one page. */
 #printArea{display:none;}
-@media print{body.printing{background:#fff!important;}body.printing>*:not(#printArea){display:none!important;}body.printing #printArea{display:block;}}
+@media print{@page{margin:10mm;}body.printing{background:#fff!important;margin:0!important;padding:0!important;}body.printing>*:not(#printArea){display:none!important;}body.printing #printArea{display:block;}
+#printArea h2{font-size:15px!important;margin:0 0 2px!important;}#printArea h3{font-size:13px!important;margin:6px 0 0!important;}
+#printArea>div>div{margin:0 0 4px!important;}#printArea>div>div>div{font-size:10.5px!important;margin:0 0 2px!important;}
+#printArea table{font-size:11.5px!important;}#printArea th,#printArea td{padding:1px 10px 1px 0!important;}#printArea th{font-size:10.5px!important;}}
 /* ── Course modal tab bar ────────────────────────────────────── */
 .course-tab-btn{flex:1;padding:8px;border:none;background:none;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;}
 .course-tab-btn.active{color:var(--gold);border-bottom-color:var(--gold);}
@@ -1241,8 +1246,8 @@ _fbOnAuthStateChanged(_auth, user => {
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS & STATE
 // ═══════════════════════════════════════════════════════════════
-const APP_VERSION = '0.91.54';
-const BUILD_TIME = '2026-12-08 08:42 AM ET';  // written by bump.py
+const APP_VERSION = '0.91.55';
+const BUILD_TIME = '2026-12-08 08:57 AM ET';  // written by bump.py
 const LS_KEY         = 'mg_v1';                  // localStorage key for app state
 const COURSES_CACHE  = 'mg_courses_cache';        // localStorage key for courses cache
 const DEBOUNCE_MS    = 1500;
